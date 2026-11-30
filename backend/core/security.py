@@ -36,6 +36,33 @@ def create_access_token(user_id: int, role: str, city_id: str, token_version: in
     return jwt.encode(payload, SECRET_KEY, algorithm=ALGORITHM)
 
 
+# Sprint 1：2FA 临时票据（只允许绑定/校验 OTP，不授予任何业务权限）
+OTP_TICKET_TTL_MINUTES = 10
+
+
+def create_otp_ticket(user_id: int) -> str:
+    payload = {
+        "uid": user_id,
+        "scope": "otp",
+        "exp": datetime.utcnow() + timedelta(minutes=OTP_TICKET_TTL_MINUTES),
+    }
+    return jwt.encode(payload, SECRET_KEY, algorithm=ALGORITHM)
+
+
+def decode_otp_ticket(ticket: str) -> int:
+    try:
+        payload = jwt.decode(ticket, SECRET_KEY, algorithms=[ALGORITHM],
+                             options={"require": ["exp", "uid", "scope"]})
+    except jwt.PyJWTError:
+        raise HTTPException(status_code=401, detail="二次验证票据无效或已过期")
+    if payload.get("scope") != "otp":
+        raise HTTPException(status_code=401, detail="票据用途不匹配")
+    uid = payload.get("uid")
+    if not isinstance(uid, int):
+        raise HTTPException(status_code=401, detail="二次验证票据无效")
+    return uid
+
+
 async def _decode_and_verify_user(token: str, db: AsyncSession) -> User:
     """内部方法：解析 Token 并强校验数据库中的版本号
 

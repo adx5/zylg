@@ -5,8 +5,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 from database import get_db
 from models import User, CooperationEntity, GlobalConfig, InvitationCode
-from core.security import create_access_token, SELF_REGISTER_ROLES, get_current_user
+from core.security import (
+    create_access_token, create_otp_ticket, decode_otp_ticket,
+    SELF_REGISTER_ROLES, get_current_user,
+)
 from services.captcha import create_captcha, verify_captcha, captcha_enabled
+from services.totp import generate_secret, provisioning_uri, verify_totp
+from models import AdminOtpLog
 import datetime
 import os
 
@@ -15,6 +20,13 @@ router = APIRouter(prefix="/api/auth", tags=["auth"])
 # Sprint 0：是否允许「任意手机号登录即自动注册」。生产建议 ALLOW_AUTO_REGISTER=false
 ALLOW_AUTO_REGISTER = os.environ.get("ALLOW_AUTO_REGISTER", "true").strip().lower() in (
     "1", "true", "yes", "on")
+
+# Sprint 1：2FA 强制开关与强制角色（生产 ENFORCE_OTP=true）
+ENFORCE_OTP = os.environ.get("ENFORCE_OTP", "false").strip().lower() in ("1", "true", "yes", "on")
+OTP_FORCED_ROLES = {
+    r.strip() for r in os.environ.get(
+        "OTP_FORCED_ROLES", "hq_admin,hq_finance,city_gov").split(",") if r.strip()
+}
 
 
 class LoginReq(BaseModel):
@@ -25,12 +37,75 @@ class LoginReq(BaseModel):
     captcha_code: str = ""
     # 邀请码 / 地推渠道码（生产关闭自动注册后必填）
     invite_code: str = ""
+    # 动态验证码（超管 / 财务 / 属地监管强制）
+    otp_code: str = ""
 
 
 @router.get("/captcha")
 async def get_captcha():
     """获取图形验证码（SVG），为后续短信验证码预留同一套存储"""
     return {"code": 0, "data": await create_captcha()}
+
+
+class OtpSetupReq(BaseModel):
+    otp_ticket: str
+
+
+class OtpVerifyReq(BaseModel):
+    otp_ticket: str
+    otp_code: str
+
+
+@router.post("/2fa/setup")
+async def otp_setup(req: OtpSetupReq, db: AsyncSession = Depends(get_db)):
+    """生成 OTP 密钥与 otpauth URI（此时尚未启用）"""
+    uid = decode_otp_ticket(req.otp_ticket)
+    user = await db.get(User, uid)
+    if not user:
+        raise HTTPException(status_code=404, detail="用户不存在")
+
+    secret = generate_secret()
+    user.otp_secret = secret
+    user.otp_enabled = False
+    db.add(AdminOtpLog(user_id=user.id, action="setup", success=True))
+    await db.commit()
+
+    return {"code": 0, "data": {
+        "secret": secret,
+        "otpauth_uri": provisioning_uri(secret, user.phone or str(user.id)),
+        "digits": 6,
+        "period": 30,
+    }}
+
+
+@router.post("/2fa/verify")
+async def otp_verify(req: OtpVerifyReq, db: AsyncSession = Depends(get_db)):
+    """校验动态码并完成绑定，成功后直接签发正式 token"""
+    uid = decode_otp_ticket(req.otp_ticket)
+    user = await db.get(User, uid)
+    if not user:
+        raise HTTPException(status_code=404, detail="用户不存在")
+    if not user.otp_secret:
+        raise HTTPException(status_code=400, detail="请先调用 /2fa/setup 获取密钥")
+
+    ok = verify_totp(user.otp_secret, (req.otp_code or "").strip())
+    db.add(AdminOtpLog(user_id=user.id, action="verify", success=ok))
+    if not ok:
+        await db.commit()
+        raise HTTPException(status_code=401, detail="动态验证码错误")
+
+    user.otp_enabled = True
+    user.otp_bound_at = datetime.datetime.utcnow()
+    await db.commit()
+
+    roles_list = [r.strip() for r in (user.available_roles or user.role).split(",") if r.strip()]
+    return {"code": 0, "data": {
+        "token": create_access_token(user.id, user.role, user.city_id or "", user.token_version),
+        "roles": roles_list,
+        "nickname": user.nickname,
+        "city_id": user.city_id,
+        "otp_enabled": True,
+    }}
 
 
 class SwitchRoleReq(BaseModel):
@@ -194,6 +269,25 @@ async def login(req: LoginReq, db: AsyncSession = Depends(get_db)):
         if needs_commit:
             await db.commit()
             await db.refresh(user)
+
+    # Sprint 1：管理端 2FA（超管 / 财务 / 属地监管强制）
+    if ENFORCE_OTP and user.role in OTP_FORCED_ROLES:
+        if not user.otp_enabled:
+            return {"code": 0, "data": {
+                "otp_setup_required": True,
+                "otp_ticket": create_otp_ticket(user.id),
+                "message": "该账号必须绑定动态验证码后才能登录",
+            }}
+        otp_code = (req.otp_code or "").strip()
+        if not otp_code:
+            return {"code": 0, "data": {
+                "need_otp": True,
+                "otp_ticket": create_otp_ticket(user.id),
+            }}
+        if not verify_totp(user.otp_secret or "", otp_code):
+            db.add(AdminOtpLog(user_id=user.id, action="verify", success=False))
+            await db.commit()
+            raise HTTPException(status_code=401, detail="动态验证码错误")
 
     return {
         "code": 0,
