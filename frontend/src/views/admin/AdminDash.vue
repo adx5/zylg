@@ -76,10 +76,10 @@ const subTitle = computed(() => role.value === 'gov' ? '欢迎您，合规审核
 // 基础数据
 const stats = ref({ total_users: 0, total_jobs: 0 })
 
-// 🚨 模拟全量待办数据（演示用）
+// 待办数量：全部来自 /admin/stats 的真实统计
 const todoCounts = ref({
-  company: 1, agent: 2, provider: 1,
-  aiRisk: 1, report: 2, revisit: 1
+  company: 0, agent: 0, provider: 0,
+  aiRisk: 0, report: 0, revisit: 0
 })
 
 const totalTodo = computed(() => {
@@ -91,8 +91,15 @@ onMounted(async () => {
   try {
     const res = await api.get('/admin/stats')
     stats.value = res.data
-    // 实际场景下，待办数量由后端接口返回，这里暂时用 Mock
-    // todoCounts.value = res.todoCounts
+    const t = res.data?.todos || {}
+    todoCounts.value = {
+      company: t.company || 0,
+      agent: t.agent || 0,
+      provider: t.provider || 0,
+      aiRisk: t.ai_risk || 0,
+      report: t.report || 0,
+      revisit: t.revisit || 0
+    }
   } catch (err) {}
 })
 </script>

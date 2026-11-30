@@ -90,7 +90,7 @@ storage_provider = BeeImgStorage()
 async def process_and_upload(file: UploadFile, is_verify: bool = False) -> str:
     contents = await file.read()
     if is_verify and not ENABLE_VERIFY_UPLOAD:
-        raise HTTPException(status_code=403, detail="Demo 测试环境，禁止上传真实证件！请使用仅供测试假材料。")
+        raise HTTPException(status_code=403, detail="当前环境未开放证件上传，请使用体验材料或联系平台开通")
 
     kind = filetype.guess(contents)
     if not kind: raise HTTPException(status_code=400, detail="无法识别文件类型")

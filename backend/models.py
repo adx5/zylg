@@ -1,7 +1,7 @@
 # backend/models.py (数据库表结构：全量完整版)
 from datetime import datetime
 from sqlalchemy import Column, Integer, String, Boolean, DateTime, ForeignKey, Text, Float, CheckConstraint, \
-    UniqueConstraint
+    UniqueConstraint, Index, text
 from sqlalchemy.dialects.postgresql import JSONB
 from database import Base
 
@@ -38,6 +38,11 @@ class User(Base):
     real_name = Column(String(50), nullable=True)
     id_card = Column(String(100), nullable=True)
     verify_status = Column(String(20), default="unverified")  # unverified / pending / verified
+
+    # Sprint 1：多租户 2FA（超管 / 财务 / 属地监管强制）
+    otp_secret = Column(String(64), nullable=True)
+    otp_enabled = Column(Boolean, default=False)
+    otp_bound_at = Column(DateTime, nullable=True)
 
     created_at = Column(DateTime, default=datetime.utcnow)
 
@@ -103,6 +108,12 @@ class Job(Base):
     pinned_until = Column(DateTime, nullable=True)
     # 最近一次「刷新」时间：C 端排序用（越新越靠前）
     refreshed_at = Column(DateTime, nullable=True)
+    # Sprint 1：主路径快照 + 责任链状态（列表页免 JOIN）
+    main_path_type = Column(String(20), nullable=True)
+    chain_status = Column(String(20), nullable=True)
+    # 招聘人数 / 累计曝光（B 端工作台与进度条使用）
+    headcount = Column(Integer, default=10)
+    views = Column(Integer, default=0)
     created_at = Column(DateTime, default=datetime.utcnow)
 
 
@@ -279,6 +290,90 @@ class ProviderCertificate(Base):
     created_at = Column(DateTime, default=datetime.utcnow)
 
 
+class JobPublishPath(Base):
+    """发岗路径（三轨制）：enterprise_self / cert_broker / zero_market"""
+    __tablename__ = "job_publish_paths"
+    __table_args__ = (
+        Index("uq_job_path_main", "job_id", unique=True,
+              postgresql_where=text("is_main_record")),
+        Index("uq_job_path_type", "job_id", "path_type", unique=True),
+    )
+    id = Column(Integer, primary_key=True)
+    job_id = Column(Integer, ForeignKey("jobs.id"), nullable=False, index=True)
+    path_type = Column(String(20), nullable=False, index=True)
+    is_main_record = Column(Boolean, default=False, index=True)
+    publisher_user_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
+    publisher_entity_id = Column(Integer, ForeignKey("cooperation_entities.id"), nullable=True)
+    city_id = Column(String(10), nullable=False, index=True)
+    status = Column(String(20), default="draft", index=True)
+    reject_reason = Column(Text, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, nullable=True)
+
+
+class ResponsibilityChain(Base):
+    """红章合同链（代发路径必填），chain_hash 防篡改"""
+    __tablename__ = "responsibility_chains"
+    __table_args__ = (
+        Index("uq_chain_path", "publish_path_id", unique=True),
+    )
+    id = Column(Integer, primary_key=True)
+    job_id = Column(Integer, ForeignKey("jobs.id"), nullable=False, index=True)
+    publish_path_id = Column(Integer, ForeignKey("job_publish_paths.id"), nullable=False, index=True)
+    city_id = Column(String(10), nullable=False, index=True)
+    chain_level = Column(Integer, default=0)
+    nodes = Column(JSONB, default=list)
+    contract_files = Column(JSONB, default=list)
+    chain_hash = Column(String(64), nullable=False)
+    hash_algo = Column(String(16), default="sha256")
+    status = Column(String(20), default="pending_review", index=True)
+    verified_at = Column(DateTime, nullable=True)
+    verified_by = Column(Integer, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+
+class BrokerLicense(Base):
+    """持证经纪人证照（独立表，便于到期扫描与索引）"""
+    __tablename__ = "broker_licenses"
+    id = Column(Integer, primary_key=True)
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
+    city_id = Column(String(10), nullable=False, index=True)
+    cert_no = Column(String(64), nullable=False, index=True)
+    license_type = Column(String(40), default="hr_service")
+    file_url = Column(String(255), nullable=True)
+    issued_at = Column(DateTime, nullable=True)
+    expires_at = Column(DateTime, nullable=True, index=True)
+    status = Column(String(20), default="pending", index=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+
+class AdminOtpLog(Base):
+    __tablename__ = "admin_otp_logs"
+    id = Column(Integer, primary_key=True)
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
+    action = Column(String(20), nullable=False)
+    ip = Column(String(64), nullable=True)
+    user_agent = Column(Text, nullable=True)
+    success = Column(Boolean, default=False)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+
+class InvitationCode(Base):
+    """邀请码 / 地推渠道码：控制自助注册入口（生产关闭自动注册时使用）"""
+    __tablename__ = "invitation_codes"
+    id = Column(Integer, primary_key=True, index=True)
+    code = Column(String(40), unique=True, nullable=False, index=True)
+    channel = Column(String(40), default="invite")      # invite / ground / partner
+    city_id = Column(String(10), index=True, nullable=True)
+    role_hint = Column(String(20), nullable=True)        # 限定可注册角色（可空=不限）
+    quota = Column(Integer, default=1)
+    used_count = Column(Integer, default=0)
+    status = Column(String(20), default="active", index=True)  # active / disabled
+    expires_at = Column(DateTime, nullable=True)
+    created_by = Column(Integer, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+
 class ContentAudit(Base):
     """内容审核记录（AI 语义 + 规则），拦截项进审核员后台"""
     __tablename__ = "content_audits"
@@ -383,27 +478,6 @@ class VerificationCode(Base):
     order_id = Column(Integer)
     code = Column(String(50))
     status = Column(String(20), default="unused")
-    created_at = Column(DateTime, default=datetime.utcnow)
-
-
-class Withdrawal(Base):
-    __tablename__ = "withdrawals"
-    id = Column(Integer, primary_key=True)
-    city_id = Column(String(10), index=True, nullable=True)
-    user_id = Column(Integer)
-    amount = Column(Float)
-    status = Column(String(20), default="pending")
-    reviewer_id = Column(Integer, nullable=True)
-    created_at = Column(DateTime, default=datetime.utcnow)
-
-
-class ProfitSharingBill(Base):
-    __tablename__ = "profit_sharing_bills"
-    id = Column(Integer, primary_key=True)
-    city_id = Column(String(10), index=True, nullable=True)
-    bill_no = Column(String(100), unique=True)
-    amount = Column(Float)
-    status = Column(String(20), default="pending")
     created_at = Column(DateTime, default=datetime.utcnow)
 
 

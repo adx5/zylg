@@ -90,34 +90,66 @@
 </template>
 
 <script setup>
-import { ref, reactive } from 'vue'
+import { ref, reactive, onMounted } from 'vue'
+import api from '../../api'
 
 const currentTab = ref('report')
 const currentDate = new Date().toLocaleDateString()
 
-const reports = ref([
-  { id: 1, file_no: 'JB-20231024-001', reason: '要求交押金', job_title: '高薪日结兼职', desc: 'HR让我加微信交了100块钱服装费，结果把我拉黑了。' },
-  { id: 2, file_no: 'JB-20231024-002', reason: '虚假高薪', job_title: '外卖骑手直招', desc: '去了之后根本不是这个薪资，纯纯骗人。' }
-])
+const reports = ref([])
+
+async function loadReports() {
+  try {
+    const res = await api.get('/admin/reports', { params: { status: 'pending' } })
+    reports.value = (res.data || []).map((r) => ({
+      id: r.id,
+      target_id: r.target_id,
+      file_no: `JB-${String(r.id).padStart(4, '0')}`,
+      reason: r.reason || '未填写原因',
+      job_title: `岗位 #${r.target_id}`,
+      desc: r.reason || '',
+      created_at: r.created_at
+    }))
+  } catch (err) {
+    reports.value = []
+  }
+}
+
+onMounted(loadReports)
 
 const reportModal = reactive({ show: false, item: {} })
 const transferModal = reactive({ show: false, item: {} })
 
 const openReportDetail = (item) => { reportModal.item = item; reportModal.show = true }
 
-// 🚨 模拟 AI 复检文字
-const runAICheck = (item) => {
-  window.$toast('AI 引擎正在穿透分析该岗位内容...')
-  setTimeout(() => {
-    window.alert(`【AI 复检报告】\n档案号：${item.file_no}\n\n风险指数：90分 (高危)\n风险点：\n1. 标题存在极度夸大词汇\n2. 简介中存在诱导加私信话术\n\n建议：立即下架并限制该企业发帖权限。`)
-  }, 1000)
+// AI 语义复检：真实调用模型，返回判定与原因
+const runAICheck = async (item) => {
+  window.$toast && window.$toast('AI 引擎正在分析该岗位内容…')
+  try {
+    const res = await api.post(`/admin/jobs/${item.target_id}/recheck`)
+    const d = res.data || {}
+    window.alert(
+      `【AI 复检报告】\n档案号：${item.file_no}\n\n`
+      + `判定：${d.decision === 'blocked' ? '拦截' : '通过'}\n`
+      + `来源：${d.source === 'ai' ? 'DeepSeek 语义模型' : '规则引擎'}\n`
+      + `原因：${d.reason || '—'}`
+    )
+    loadReports()
+  } catch (err) {
+    window.$toast && window.$toast(err.response?.data?.detail || 'AI 复检失败')
+  }
 }
 
-// 🚨 强制下架（文字违规）
-const banJob = (item) => {
-  if (window.confirm('确认该岗位文字违规，强制下架？')) {
-    window.$toast('岗位已下架，已通知发帖企业。')
+// 强制下架：调用管理端接口
+const banJob = async (item) => {
+  if (!window.confirm('确认该岗位文字违规，强制下架？')) return
+  try {
+    await api.post(`/admin/jobs/${item.target_id}/offline`)
+    window.$toast && window.$toast('岗位已强制下架')
     reportModal.show = false
+    loadReports()
+  } catch (err) {
+    window.$toast && window.$toast(err.response?.data?.detail || '下架失败')
   }
 }
 

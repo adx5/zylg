@@ -1,0 +1,87 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: linggong
+          POSTGRES_PASSWORD: linggong
+          POSTGRES_DB: linggong_ci
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U linggong"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      DATABASE_URL: postgresql+psycopg://linggong:linggong@127.0.0.1:5432/linggong_ci
+      SECRET_KEY: ci_secret_key_for_testing_only_32chars
+      ENV: dev
+      ALLOW_ORIGINS: http://127.0.0.1:5173
+      AUTO_FINISH_HOURS: '72'
+      ALLOW_AUTO_REGISTER: 'true'
+      PYTHONIOENCODING: utf-8
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: pip
+
+      - name: Install deps
+        run: pip install -r backend/requirements.txt
+
+      - name: Init schema
+        working-directory: backend
+        run: |
+          python -c "import asyncio; asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy()) if __import__('sys').platform=='win32' else None; from database import init_models; asyncio.run(init_models())"
+          alembic upgrade head
+          alembic check
+
+      - name: Seed test accounts
+        working-directory: scripts
+        run: python seed_admin.py
+
+      - name: Boot API
+        working-directory: backend
+        run: |
+          nohup python -m uvicorn main:app --host 127.0.0.1 --port 8888 > /tmp/api.log 2>&1 &
+          for i in $(seq 1 40); do curl -sf http://127.0.0.1:8888/health && break || sleep 2; done
+          curl -sf http://127.0.0.1:8888/health
+
+      - name: Sprint 0 acceptance
+        run: python scripts/sprint0-verify.py
+
+      - name: Upload report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sprint0-report
+          path: docs/sprint0-verification.md
+
+      - name: API log on failure
+        if: failure()
+        run: tail -n 200 /tmp/api.log
+
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Build
+        working-directory: frontend
+        run: |
+          npm ci || npm install
+          npm run build

@@ -26,7 +26,7 @@
       <div class="stats-grid">
         <div class="stat-item">
           <div class="val">{{ todayStats.views }}</div>
-          <div class="label">今日曝光</div>
+          <div class="label">累计曝光</div>
         </div>
         <div class="stat-item">
           <div class="val text-blue">{{ todayStats.applies }}</div>
@@ -66,9 +66,11 @@
           <div class="job-info">
             <div class="job-title">{{ job.title }}</div>
             <div class="progress-bar">
-              <div class="progress-text">已招 {{ job.hired }}/{{ job.total }} 人</div>
+              <div class="progress-text">
+                已招 {{ job.hired }}<template v-if="job.total">/{{ job.total }}</template> 人
+              </div>
               <div class="bar-bg">
-                <div class="bar-fill" :style="{ width: (job.hired / job.total * 100) + '%' }"></div>
+                <div class="bar-fill" :style="{ width: (job.total ? Math.min(100, job.hired / job.total * 100) : 0) + '%' }"></div>
               </div>
             </div>
           </div>
@@ -106,24 +108,20 @@ const greeting = computed(() => {
   return '晚上好'
 })
 
-const todayStats = ref({ views: 156, applies: 12, hired: 2 })
+const todayStats = ref({ views: 0, applies: 0, hired: 0 })
 
-const latestApplies = ref([
-  { id: 1, name: '王**', job: '普工', time: '2分钟前报名' },
-  { id: 2, name: '李**', job: '叉车工', time: '15分钟前报名' },
-  { id: 3, name: '赵**', job: '普工', time: '1小时前报名' }
-])
+const latestApplies = ref([])
+const topJobs = ref([])
 
-const topJobs = ref([
-  { id: 1, title: '汽配厂直招普工', hired: 5, total: 10 },
-  { id: 2, title: '电子厂组装正式工', hired: 8, total: 20 },
-  { id: 3, title: '仓库搬运临时工', hired: 2, total: 5 }
-])
+// 去沟通 → 进入收到简历列表（真实页面）
+const goChat = () => router.push('/merchant/received-resumes')
 
-const goChat = (item) => window.$toast(`正在连接与 ${item.name} 的沟通窗口...`)
-const urgent = (job) => window.$toast(`已为【${job.title}】设置加急曝光！`)
+// 加急 → 走岗位管理里的「加热置顶」（消耗推广余额，避免这里直接扣费）
+const urgent = () => {
+  window.$toast && window.$toast('请在「岗位管理」中对该岗位使用「加热置顶」')
+  router.push('/merchant/job-list')
+}
 
-// 🚨 核心：拉取真实的名称与认证状态
 onMounted(async () => {
   try {
     const res = await api.get('/merchant/info')
@@ -134,6 +132,19 @@ onMounted(async () => {
   } catch (err) {
     companyName.value = '请完善名称'
   }
+
+  // 工作台真实数据
+  try {
+    const d = await api.get('/merchant/dashboard')
+    const data = d.data || {}
+    todayStats.value = {
+      views: data.views_total || 0,
+      applies: data.applies_today || 0,
+      hired: data.hired_today || 0
+    }
+    latestApplies.value = data.latest_applies || []
+    topJobs.value = data.top_jobs || []
+  } catch (err) {}
 })
 </script>
 

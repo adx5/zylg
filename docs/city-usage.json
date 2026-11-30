@@ -1,0 +1,146 @@
+{
+ "cities": {
+  "class": "City",
+  "filter_refs": 0,
+  "scope_refs": 0,
+  "assign_refs": 0
+ },
+ "global_configs": {
+  "class": "GlobalConfig",
+  "filter_refs": 0,
+  "scope_refs": 0,
+  "assign_refs": 0
+ },
+ "users": {
+  "class": "User",
+  "filter_refs": 2,
+  "scope_refs": 2,
+  "assign_refs": 1
+ },
+ "cooperation_entities": {
+  "class": "CooperationEntity",
+  "filter_refs": 0,
+  "scope_refs": 2,
+  "assign_refs": 1
+ },
+ "entity_certificates": {
+  "class": "EntityCertificate",
+  "filter_refs": 0,
+  "scope_refs": 0,
+  "assign_refs": 0
+ },
+ "jobs": {
+  "class": "Job",
+  "filter_refs": 3,
+  "scope_refs": 4,
+  "assign_refs": 1
+ },
+ "job_applications": {
+  "class": "JobApplication",
+  "filter_refs": 0,
+  "scope_refs": 0,
+  "assign_refs": 1
+ },
+ "application_logs": {
+  "class": "ApplicationLog",
+  "filter_refs": 0,
+  "scope_refs": 0,
+  "assign_refs": 0
+ },
+ "interviews": {
+  "class": "Interview",
+  "filter_refs": 0,
+  "scope_refs": 0,
+  "assign_refs": 0
+ },
+ "reviews": {
+  "class": "Review",
+  "filter_refs": 0,
+  "scope_refs": 0,
+  "assign_refs": 0
+ },
+ "notifications": {
+  "class": "Notification",
+  "filter_refs": 0,
+  "scope_refs": 0,
+  "assign_refs": 0
+ },
+ "audit_logs": {
+  "class": "AuditLog",
+  "filter_refs": 0,
+  "scope_refs": 0,
+  "assign_refs": 9
+ },
+ "point_transactions": {
+  "class": "PointTransaction",
+  "filter_refs": 0,
+  "scope_refs": 0,
+  "assign_refs": 5
+ },
+ "provider_services": {
+  "class": "ProviderService",
+  "filter_refs": 0,
+  "scope_refs": 0,
+  "assign_refs": 1
+ },
+ "service_reviews": {
+  "class": "ServiceReview",
+  "filter_refs": 0,
+  "scope_refs": 0,
+  "assign_refs": 1
+ },
+ "reports": {
+  "class": "Report",
+  "filter_refs": 0,
+  "scope_refs": 2,
+  "assign_refs": 0
+ },
+ "blacklists": {
+  "class": "Blacklist",
+  "filter_refs": 0,
+  "scope_refs": 0,
+  "assign_refs": 0
+ },
+ "exchange_orders": {
+  "class": "ExchangeOrder",
+  "filter_refs": 0,
+  "scope_refs": 0,
+  "assign_refs": 0
+ },
+ "verification_codes": {
+  "class": "VerificationCode",
+  "filter_refs": 0,
+  "scope_refs": 0,
+  "assign_refs": 0
+ },
+ "withdrawals": {
+  "class": "Withdrawal",
+  "filter_refs": 0,
+  "scope_refs": 0,
+  "assign_refs": 0
+ },
+ "profit_sharing_bills": {
+  "class": "ProfitSharingBill",
+  "filter_refs": 0,
+  "scope_refs": 0,
+  "assign_refs": 0
+ },
+ "temp_authorizations": {
+  "class": "TempAuthorization",
+  "filter_refs": 0,
+  "scope_refs": 0,
+  "assign_refs": 0
+ },
+ "export_logs": {
+  "class": "ExportLog",
+  "filter_refs": 0,
+  "scope_refs": 0,
+  "assign_refs": 0
+ },
+ "high_risk_approvals": {
+  "class": "HighRiskApproval",
+  "filter_refs": 0,
+  "scope_refs": 0,
+  "assign_refs": 0
+ }
+}

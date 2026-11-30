@@ -1,0 +1,891 @@
+{
+ "tables": {
+  "ad_callback_log": {
+   "rows": 0,
+   "columns": [
+    "id",
+    "user_id",
+    "ad_group_id",
+    "ad_code",
+    "status",
+    "created_at"
+   ],
+   "has_city_id": false,
+   "fks": [
+    {
+     "col": "ad_group_id",
+     "ref_table": "ad_groups",
+     "ref_col": "id"
+    }
+   ]
+  },
+  "ad_callback_logs": {
+   "rows": 0,
+   "columns": [
+    "id",
+    "user_id",
+    "trans_id"
+   ],
+   "has_city_id": false,
+   "fks": []
+  },
+  "ad_groups": {
+   "rows": 0,
+   "columns": [
+    "id",
+    "code",
+    "title",
+    "description",
+    "points_per_group",
+    "callbacks_required",
+    "is_active",
+    "created_at"
+   ],
+   "has_city_id": false,
+   "fks": []
+  },
+  "admin_users": {
+   "rows": 0,
+   "columns": [
+    "id",
+    "username",
+    "password_hash",
+    "role",
+    "created_at"
+   ],
+   "has_city_id": false,
+   "fks": []
+  },
+  "alembic_version": {
+   "rows": 1,
+   "columns": [
+    "version_num"
+   ],
+   "has_city_id": false,
+   "fks": []
+  },
+  "application_logs": {
+   "rows": 63,
+   "columns": [
+    "id",
+    "application_id",
+    "operator_type",
+    "action",
+    "detail",
+    "evidence_photo",
+    "created_at",
+    "city_id"
+   ],
+   "has_city_id": true,
+   "fks": [
+    {
+     "col": "application_id",
+     "ref_table": "job_applications",
+     "ref_col": "id"
+    }
+   ]
+  },
+  "audit_logs": {
+   "rows": 37,
+   "columns": [
+    "id",
+    "operator_id",
+    "action",
+    "target_type",
+    "target_id",
+    "detail",
+    "created_at",
+    "city_id"
+   ],
+   "has_city_id": true,
+   "fks": []
+  },
+  "blacklists": {
+   "rows": 0,
+   "columns": [
+    "id",
+    "city_id",
+    "entity_id",
+    "reason",
+    "reviewer_id",
+    "created_at"
+   ],
+   "has_city_id": true,
+   "fks": []
+  },
+  "cities": {
+   "rows": 3,
+   "columns": [
+    "id",
+    "name",
+    "status"
+   ],
+   "has_city_id": false,
+   "fks": []
+  },
+  "content_audits": {
+   "rows": 4,
+   "columns": [
+    "id",
+    "biz_type",
+    "biz_id",
+    "city_id",
+    "title",
+    "decision",
+    "reason",
+    "source",
+    "model",
+    "resolved",
+    "resolved_by",
+    "resolved_at",
+    "created_at"
+   ],
+   "has_city_id": true,
+   "fks": []
+  },
+  "cooperation_entities": {
+   "rows": 9,
+   "columns": [
+    "id",
+    "user_id",
+    "file_no",
+    "type",
+    "name",
+    "status",
+    "credit_score",
+    "deposit_amount",
+    "bank_account",
+    "ext_info",
+    "created_at",
+    "reject_reason",
+    "city_id",
+    "promotion_balance"
+   ],
+   "has_city_id": true,
+   "fks": [
+    {
+     "col": "user_id",
+     "ref_table": "users",
+     "ref_col": "id"
+    }
+   ]
+  },
+  "entity_certificates": {
+   "rows": 0,
+   "columns": [
+    "id",
+    "entity_id",
+    "cert_type",
+    "cert_no",
+    "image_url",
+    "expire_date",
+    "status",
+    "created_at",
+    "city_id"
+   ],
+   "has_city_id": true,
+   "fks": [
+    {
+     "col": "entity_id",
+     "ref_table": "cooperation_entities",
+     "ref_col": "id"
+    }
+   ]
+  },
+  "exchange_items": {
+   "rows": 0,
+   "columns": [
+    "id",
+    "name",
+    "description",
+    "item_type",
+    "points_cost",
+    "stock",
+    "is_active",
+    "created_at"
+   ],
+   "has_city_id": false,
+   "fks": []
+  },
+  "exchange_log": {
+   "rows": 0,
+   "columns": [
+    "id",
+    "user_id",
+    "item_id",
+    "points_spent",
+    "verify_code",
+    "status",
+    "created_at"
+   ],
+   "has_city_id": false,
+   "fks": [
+    {
+     "col": "item_id",
+     "ref_table": "exchange_items",
+     "ref_col": "id"
+    }
+   ]
+  },
+  "exchange_orders": {
+   "rows": 0,
+   "columns": [
+    "id",
+    "city_id",
+    "user_id",
+    "item_id",
+    "status",
+    "created_at"
+   ],
+   "has_city_id": true,
+   "fks": []
+  },
+  "export_logs": {
+   "rows": 0,
+   "columns": [
+    "id",
+    "city_id",
+    "operator_id",
+    "file_type",
+    "watermark_text",
+    "created_at"
+   ],
+   "has_city_id": true,
+   "fks": []
+  },
+  "global_configs": {
+   "rows": 2,
+   "columns": [
+    "key",
+    "value",
+    "description",
+    "updated_at"
+   ],
+   "has_city_id": false,
+   "fks": []
+  },
+  "high_risk_approvals": {
+   "rows": 0,
+   "columns": [
+    "id",
+    "city_id",
+    "operator_id",
+    "reviewer_id",
+    "action_type",
+    "status",
+    "created_at"
+   ],
+   "has_city_id": true,
+   "fks": []
+  },
+  "interviews": {
+   "rows": 9,
+   "columns": [
+    "id",
+    "job_id",
+    "merchant_id",
+    "worker_id",
+    "interview_time",
+    "interview_address",
+    "method",
+    "status",
+    "created_at",
+    "city_id"
+   ],
+   "has_city_id": true,
+   "fks": [
+    {
+     "col": "job_id",
+     "ref_table": "jobs",
+     "ref_col": "id"
+    },
+    {
+     "col": "merchant_id",
+     "ref_table": "users",
+     "ref_col": "id"
+    },
+    {
+     "col": "worker_id",
+     "ref_table": "users",
+     "ref_col": "id"
+    }
+   ]
+  },
+  "job_applications": {
+   "rows": 18,
+   "columns": [
+    "id",
+    "job_id",
+    "worker_id",
+    "status",
+    "created_at",
+    "finish_time",
+    "settled_points",
+    "evidence_photo",
+    "reject_reason",
+    "updated_at",
+    "invite_time",
+    "interview_confirm_time",
+    "hired_time",
+    "city_id",
+    "business_city_id",
+    "promoter_id"
+   ],
+   "has_city_id": true,
+   "fks": [
+    {
+     "col": "job_id",
+     "ref_table": "jobs",
+     "ref_col": "id"
+    },
+    {
+     "col": "worker_id",
+     "ref_table": "users",
+     "ref_col": "id"
+    }
+   ]
+  },
+  "job_promotions": {
+   "rows": 9,
+   "columns": [
+    "id",
+    "job_id",
+    "promoter_id",
+    "city_id",
+    "created_at"
+   ],
+   "has_city_id": true,
+   "fks": [
+    {
+     "col": "job_id",
+     "ref_table": "jobs",
+     "ref_col": "id"
+    },
+    {
+     "col": "promoter_id",
+     "ref_table": "users",
+     "ref_col": "id"
+    }
+   ]
+  },
+  "jobs": {
+   "rows": 23,
+   "columns": [
+    "id",
+    "merchant_id",
+    "title",
+    "salary",
+    "location",
+    "job_type",
+    "filter_tag",
+    "tags",
+    "description",
+    "requirement",
+    "publish_status",
+    "risk_score",
+    "risk_points",
+    "created_at",
+    "city_id",
+    "risk_status",
+    "risk_checked_at",
+    "cover_image",
+    "district",
+    "promotion_points",
+    "pinned_until",
+    "refreshed_at",
+    "headcount",
+    "views"
+   ],
+   "has_city_id": true,
+   "fks": [
+    {
+     "col": "merchant_id",
+     "ref_table": "users",
+     "ref_col": "id"
+    }
+   ]
+  },
+  "notifications": {
+   "rows": 45,
+   "columns": [
+    "id",
+    "user_id",
+    "title",
+    "content",
+    "is_read",
+    "created_at",
+    "city_id"
+   ],
+   "has_city_id": true,
+   "fks": [
+    {
+     "col": "user_id",
+     "ref_table": "users",
+     "ref_col": "id"
+    }
+   ]
+  },
+  "point_transactions": {
+   "rows": 18,
+   "columns": [
+    "id",
+    "user_id",
+    "city_id",
+    "amount",
+    "balance_after",
+    "biz_type",
+    "ref_no",
+    "original_transaction_id",
+    "status",
+    "order_id",
+    "reviewer_id",
+    "operator_id",
+    "remark",
+    "created_at"
+   ],
+   "has_city_id": true,
+   "fks": [
+    {
+     "col": "user_id",
+     "ref_table": "users",
+     "ref_col": "id"
+    },
+    {
+     "col": "original_transaction_id",
+     "ref_table": "point_transactions",
+     "ref_col": "id"
+    }
+   ]
+  },
+  "points_buckets": {
+   "rows": 0,
+   "columns": [
+    "id",
+    "user_id",
+    "balance",
+    "source",
+    "source_ref",
+    "expire_date",
+    "created_at"
+   ],
+   "has_city_id": false,
+   "fks": []
+  },
+  "points_ledger": {
+   "rows": 0,
+   "columns": [
+    "id",
+    "user_id",
+    "delta",
+    "balance_after",
+    "bucket_id",
+    "tx_type",
+    "ref_type",
+    "ref_id",
+    "note",
+    "created_at"
+   ],
+   "has_city_id": false,
+   "fks": [
+    {
+     "col": "bucket_id",
+     "ref_table": "points_buckets",
+     "ref_col": "id"
+    }
+   ]
+  },
+  "profit_sharing_bills": {
+   "rows": 0,
+   "columns": [
+    "id",
+    "city_id",
+    "bill_no",
+    "amount",
+    "status",
+    "created_at"
+   ],
+   "has_city_id": true,
+   "fks": []
+  },
+  "provider_certificates": {
+   "rows": 1,
+   "columns": [
+    "id",
+    "provider_id",
+    "city_id",
+    "title",
+    "image_url",
+    "status",
+    "reviewer_id",
+    "created_at"
+   ],
+   "has_city_id": true,
+   "fks": [
+    {
+     "col": "provider_id",
+     "ref_table": "users",
+     "ref_col": "id"
+    }
+   ]
+  },
+  "provider_infos": {
+   "rows": 2,
+   "columns": [
+    "id",
+    "user_id",
+    "service_category",
+    "is_verified"
+   ],
+   "has_city_id": false,
+   "fks": []
+  },
+  "provider_profiles": {
+   "rows": 0,
+   "columns": [
+    "id",
+    "user_id",
+    "city_id",
+    "display_name",
+    "category_id",
+    "avatar",
+    "intro",
+    "district",
+    "rating",
+    "orders_done",
+    "verify_status",
+    "created_at"
+   ],
+   "has_city_id": true,
+   "fks": [
+    {
+     "col": "user_id",
+     "ref_table": "users",
+     "ref_col": "id"
+    }
+   ]
+  },
+  "provider_services": {
+   "rows": 5,
+   "columns": [
+    "id",
+    "provider_id",
+    "city_id",
+    "category_id",
+    "title",
+    "price",
+    "price_unit",
+    "description",
+    "images",
+    "status",
+    "created_at",
+    "updated_at",
+    "meta"
+   ],
+   "has_city_id": true,
+   "fks": [
+    {
+     "col": "provider_id",
+     "ref_table": "users",
+     "ref_col": "id"
+    }
+   ]
+  },
+  "reports": {
+   "rows": 0,
+   "columns": [
+    "id",
+    "city_id",
+    "reporter_id",
+    "target_id",
+    "reason",
+    "status",
+    "created_at"
+   ],
+   "has_city_id": true,
+   "fks": []
+  },
+  "reviews": {
+   "rows": 9,
+   "columns": [
+    "id",
+    "application_id",
+    "merchant_id",
+    "worker_id",
+    "rating",
+    "comment",
+    "created_at",
+    "city_id"
+   ],
+   "has_city_id": true,
+   "fks": [
+    {
+     "col": "application_id",
+     "ref_table": "job_applications",
+     "ref_col": "id"
+    },
+    {
+     "col": "merchant_id",
+     "ref_table": "users",
+     "ref_col": "id"
+    },
+    {
+     "col": "worker_id",
+     "ref_table": "users",
+     "ref_col": "id"
+    }
+   ]
+  },
+  "service_categories": {
+   "rows": 6,
+   "columns": [
+    "id",
+    "city_id",
+    "name",
+    "icon",
+    "sort_no",
+    "status",
+    "created_at"
+   ],
+   "has_city_id": true,
+   "fks": []
+  },
+  "service_orders": {
+   "rows": 0,
+   "columns": [
+    "id",
+    "city_id",
+    "provider_id",
+    "status",
+    "created_at",
+    "customer_id",
+    "category_id",
+    "title",
+    "description",
+    "price",
+    "address",
+    "contact_phone",
+    "scheduled_at",
+    "updated_at"
+   ],
+   "has_city_id": true,
+   "fks": [
+    {
+     "col": "provider_id",
+     "ref_table": "users",
+     "ref_col": "id"
+    },
+    {
+     "col": "customer_id",
+     "ref_table": "users",
+     "ref_col": "id"
+    }
+   ]
+  },
+  "service_reviews": {
+   "rows": 0,
+   "columns": [
+    "id",
+    "city_id",
+    "order_id",
+    "provider_id",
+    "customer_id",
+    "customer_name",
+    "rating",
+    "content",
+    "images",
+    "created_at"
+   ],
+   "has_city_id": true,
+   "fks": [
+    {
+     "col": "order_id",
+     "ref_table": "service_orders",
+     "ref_col": "id"
+    },
+    {
+     "col": "provider_id",
+     "ref_table": "users",
+     "ref_col": "id"
+    },
+    {
+     "col": "customer_id",
+     "ref_table": "users",
+     "ref_col": "id"
+    }
+   ]
+  },
+  "sms_codes": {
+   "rows": 0,
+   "columns": [
+    "id",
+    "phone",
+    "code",
+    "used",
+    "expires_at",
+    "created_at"
+   ],
+   "has_city_id": false,
+   "fks": []
+  },
+  "stores": {
+   "rows": 0,
+   "columns": [
+    "id",
+    "code",
+    "name",
+    "contact",
+    "is_active",
+    "created_at"
+   ],
+   "has_city_id": false,
+   "fks": []
+  },
+  "task_defs": {
+   "rows": 0,
+   "columns": [
+    "id",
+    "code",
+    "title",
+    "description",
+    "reward_points",
+    "reward_type",
+    "sort_no",
+    "is_active",
+    "created_at"
+   ],
+   "has_city_id": false,
+   "fks": []
+  },
+  "task_log": {
+   "rows": 0,
+   "columns": [
+    "id",
+    "user_id",
+    "task_id",
+    "reward",
+    "log_date",
+    "created_at"
+   ],
+   "has_city_id": false,
+   "fks": [
+    {
+     "col": "task_id",
+     "ref_table": "task_defs",
+     "ref_col": "id"
+    }
+   ]
+  },
+  "temp_authorizations": {
+   "rows": 0,
+   "columns": [
+    "id",
+    "city_id",
+    "operator_id",
+    "target_id",
+    "expires_at",
+    "created_at"
+   ],
+   "has_city_id": true,
+   "fks": []
+  },
+  "users": {
+   "rows": 12,
+   "columns": [
+    "id",
+    "phone",
+    "nickname",
+    "total_points",
+    "created_at",
+    "token_version",
+    "role",
+    "city_id",
+    "available_roles",
+    "resume_data",
+    "real_name",
+    "id_card",
+    "verify_status"
+   ],
+   "has_city_id": true,
+   "fks": []
+  },
+  "verification_codes": {
+   "rows": 0,
+   "columns": [
+    "id",
+    "city_id",
+    "order_id",
+    "code",
+    "status",
+    "created_at"
+   ],
+   "has_city_id": true,
+   "fks": []
+  },
+  "verifications": {
+   "rows": 6,
+   "columns": [
+    "id",
+    "user_id",
+    "city_id",
+    "scene",
+    "provider",
+    "biz_no",
+    "status",
+    "liveness_score",
+    "similarity_score",
+    "raw_result",
+    "reject_reason",
+    "reviewer_id",
+    "reviewed_at",
+    "created_at",
+    "updated_at"
+   ],
+   "has_city_id": true,
+   "fks": [
+    {
+     "col": "user_id",
+     "ref_table": "users",
+     "ref_col": "id"
+    }
+   ]
+  },
+  "verify_log": {
+   "rows": 0,
+   "columns": [
+    "id",
+    "store_id",
+    "user_id",
+    "points_spent",
+    "growth_delta",
+    "verify_code",
+    "batch_no",
+    "operator_name",
+    "note",
+    "is_first_verify",
+    "created_at"
+   ],
+   "has_city_id": false,
+   "fks": [
+    {
+     "col": "store_id",
+     "ref_table": "stores",
+     "ref_col": "id"
+    }
+   ]
+  },
+  "withdrawals": {
+   "rows": 0,
+   "columns": [
+    "id",
+    "city_id",
+    "user_id",
+    "amount",
+    "status",
+    "reviewer_id",
+    "created_at"
+   ],
+   "has_city_id": true,
+   "fks": []
+  }
+ }
+}

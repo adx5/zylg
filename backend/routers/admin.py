@@ -1,17 +1,20 @@
 # backend/routers/admin.py (运营端接口：鉴权 + 城市隔离 + 风控/实名人工复核)
-from datetime import datetime
+from datetime import datetime, timedelta
+import json
+import secrets
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, func
+from sqlalchemy import select, func, update
 
 from database import get_db
 from models import (
-    AuditLog, ContentAudit, CooperationEntity, Job, ProviderCertificate,
-    ProviderService, User, Verification,
+    AuditLog, ContentAudit, CooperationEntity, InvitationCode, Job, JobPublishPath,
+    ProviderCertificate, ProviderService, Report, User, Verification,
 )
 from core.security import admin_required, is_hq_role
+from services.content_audit import audit_content
 
 router = APIRouter(prefix="/api/admin", tags=["admin"])
 
@@ -54,12 +57,42 @@ async def get_stats(db: AsyncSession = Depends(get_db),
     pending_verifications = (await db.execute(
         _city_scope(verify_query, current_user, Verification))).scalar()
 
+    # 待办汇总（真实统计，供管理端首页待办清单）
+    def _pending_entities(kind: str):
+        q = select(func.count(CooperationEntity.id)).where(
+            CooperationEntity.status == 'pending',
+            CooperationEntity.type == kind,
+            func.coalesce(CooperationEntity.name, "") != "")
+        return q
+
+    agent_pending = (await db.execute(
+        _city_scope(_pending_entities('agent'), current_user, CooperationEntity))).scalar() or 0
+    provider_pending = (await db.execute(
+        _city_scope(_pending_entities('provider'), current_user, CooperationEntity))).scalar() or 0
+
+    ai_risk = (await db.execute(_city_scope(
+        select(func.count(ContentAudit.id)).where(
+            ContentAudit.decision == 'blocked', ContentAudit.resolved == False),
+        current_user, ContentAudit))).scalar() or 0
+
+    report_pending = (await db.execute(_city_scope(
+        select(func.count(Report.id)).where(Report.status == 'pending'),
+        current_user, Report))).scalar() or 0
+
     return {"code": 0, "data": {
         "total_users": total_users,
         "total_jobs": total_jobs,
         "pending_companies": pending_companies,
         "risk_jobs": risk_jobs,
         "pending_verifications": pending_verifications,
+        "todos": {
+            "company": pending_companies,
+            "agent": agent_pending,
+            "provider": provider_pending,
+            "ai_risk": ai_risk,
+            "report": report_pending,
+            "revisit": 0,
+        },
     }}
 
 
@@ -156,6 +189,166 @@ async def resolve_content_audit(audit_id: int, req: ContentAuditReq,
     ))
     await db.commit()
     return {"code": 0, "message": "已放行" if req.pass_verify else "已维持拦截"}
+
+
+class InvitationCreateReq(BaseModel):
+    channel: str = "invite"
+    city_id: str | None = None
+    role_hint: str | None = None
+    quota: int = 1
+    days: int = 30
+
+
+@router.post("/publish-paths/{path_id}/set-main")
+async def set_main_publish_path(path_id: int, db: AsyncSession = Depends(get_db),
+                                current_user: User = Depends(admin_required)):
+    """运营指定主发岗档案（B 端不可自选，防副档案绕过审核）"""
+    if current_user.role not in ("hq_admin", "hq_ops", "city_ops", "city_gov"):
+        raise HTTPException(status_code=403, detail="无权限指定主档案")
+
+    path = await db.get(JobPublishPath, path_id)
+    if not path:
+        raise HTTPException(status_code=404, detail="发岗路径不存在")
+    _check_city(path.city_id, current_user)
+
+    await db.execute(
+        update(JobPublishPath)
+        .where(JobPublishPath.job_id == path.job_id, JobPublishPath.is_main_record == True)
+        .values(is_main_record=False)
+    )
+    path.is_main_record = True
+    path.updated_at = datetime.utcnow()
+
+    job = await db.get(Job, path.job_id)
+    if job:
+        job.main_path_type = path.path_type
+
+    db.add(AuditLog(
+        operator_id=current_user.id, city_id=path.city_id,
+        action="指定主发岗档案", target_type="job_publish_path", target_id=path.id,
+        detail=f"job_id={path.job_id}, path_type={path.path_type}",
+    ))
+    await db.commit()
+    return {"code": 0, "message": "已指定为主档案"}
+
+
+@router.get("/invitation-codes")
+async def list_invitation_codes(db: AsyncSession = Depends(get_db),
+                                current_user: User = Depends(admin_required)):
+    if current_user.role not in ("hq_admin", "hq_ops", "city_ops"):
+        raise HTTPException(status_code=403, detail="仅总台超管/运营或属地运营可查看邀请码")
+    query = select(InvitationCode).order_by(InvitationCode.id.desc()).limit(200)
+    if current_user.role == "city_ops":
+        query = query.where(InvitationCode.city_id == current_user.city_id)
+    rows = (await db.execute(query)).scalars().all()
+    return {"code": 0, "data": [{
+        "id": r.id, "code": r.code, "channel": r.channel, "city_id": r.city_id,
+        "role_hint": r.role_hint, "quota": r.quota, "used_count": r.used_count,
+        "status": r.status,
+        "expires_at": r.expires_at.strftime("%Y-%m-%d") if r.expires_at else "",
+    } for r in rows]}
+
+
+@router.post("/invitation-codes")
+async def create_invitation_code(req: InvitationCreateReq,
+                                 db: AsyncSession = Depends(get_db),
+                                 current_user: User = Depends(admin_required)):
+    if current_user.role not in ("hq_admin", "hq_ops", "city_ops"):
+        raise HTTPException(status_code=403, detail="仅总台超管/运营或属地运营可生成邀请码")
+
+    # 属地运营只能生成本城邀请码，且单码配额受限（防黄牛倒卖）
+    if current_user.role == "city_ops":
+        req.city_id = current_user.city_id
+        req.quota = min(req.quota, 20)
+        req.days = min(req.days, 30)
+
+    alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+    code = "".join(secrets.choice(alphabet) for _ in range(10))
+    row = InvitationCode(
+        code=code,
+        channel=req.channel or "invite",
+        city_id=req.city_id,
+        role_hint=req.role_hint,
+        quota=max(1, req.quota),
+        used_count=0,
+        status="active",
+        expires_at=datetime.utcnow() + timedelta(days=max(1, req.days)),
+        created_by=current_user.id,
+    )
+    db.add(row)
+    await db.commit()
+    await db.refresh(row)
+    return {"code": 0, "data": {"id": row.id, "code": row.code, "quota": row.quota,
+                                "expires_at": row.expires_at.strftime("%Y-%m-%d")}}
+
+
+@router.post("/scheduler/auto-finish")
+async def trigger_auto_finish_manually(current_user: User = Depends(admin_required)):
+    """手动触发一次超时自动结单（Sprint 0 验证用，仅总台超管/运营）"""
+    if current_user.role not in ("hq_admin", "hq_ops"):
+        raise HTTPException(status_code=403, detail="仅总台超管/运营可手动触发定时任务")
+
+    from scheduler import auto_finish_jobs
+    stats = await auto_finish_jobs(force=True)
+    return {"code": 0, "data": stats}
+
+
+@router.get("/reports")
+async def list_reports(status: str = "pending",
+                       db: AsyncSession = Depends(get_db),
+                       current_user: User = Depends(admin_required)):
+    """信息举报待核实队列"""
+    query = select(Report).where(Report.status == status).order_by(Report.id.desc()).limit(100)
+    query = _city_scope(query, current_user, Report)
+    rows = (await db.execute(query)).scalars().all()
+    return {"code": 0, "data": [{
+        "id": r.id,
+        "target_id": r.target_id,
+        "reason": r.reason or "",
+        "status": r.status,
+        "created_at": r.created_at.strftime("%Y-%m-%d %H:%M") if r.created_at else "",
+    } for r in rows]}
+
+
+@router.post("/jobs/{job_id}/recheck")
+async def recheck_job_content(job_id: int, db: AsyncSession = Depends(get_db),
+                              current_user: User = Depends(admin_required)):
+    """审核员对岗位跑一次 AI 语义复检（真实调用模型）"""
+    job = await db.get(Job, job_id)
+    if not job:
+        raise HTTPException(status_code=404, detail="岗位不存在")
+    _check_city(job.city_id, current_user)
+
+    audit = await audit_content(job.title, job.description or "", job.requirement or "", job.salary or "")
+    job.risk_status = "blocked" if audit["decision"] == "blocked" else "pass"
+    job.risk_points = json.dumps({**audit, "by": "admin_recheck"}, ensure_ascii=False)
+    job.risk_checked_at = datetime.utcnow()
+
+    db.add(AuditLog(
+        operator_id=current_user.id, city_id=job.city_id, action="AI 语义复检",
+        target_type="job", target_id=job.id,
+        detail=f"{audit['decision']}：{audit.get('reason', '')}",
+    ))
+    await db.commit()
+    return {"code": 0, "data": audit}
+
+
+@router.post("/jobs/{job_id}/offline")
+async def admin_offline_job(job_id: int, db: AsyncSession = Depends(get_db),
+                            current_user: User = Depends(admin_required)):
+    """管理员强制下架岗位"""
+    job = await db.get(Job, job_id)
+    if not job:
+        raise HTTPException(status_code=404, detail="岗位不存在")
+    _check_city(job.city_id, current_user)
+
+    job.publish_status = "stopped"
+    db.add(AuditLog(
+        operator_id=current_user.id, city_id=job.city_id, action="管理员强制下架岗位",
+        target_type="job", target_id=job.id, detail=job.title or "",
+    ))
+    await db.commit()
+    return {"code": 0, "message": "已下架"}
 
 
 class CertificateReviewReq(BaseModel):

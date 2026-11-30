@@ -1,0 +1,807 @@
+[
+ {
+  "method": "GET",
+  "path": "/api/admin/certificates",
+  "auth": "需登录",
+  "deps": [
+   "get_current_user"
+  ],
+  "func": "list_certificates"
+ },
+ {
+  "method": "POST",
+  "path": "/api/admin/certificates/{cert_id}/review",
+  "auth": "需登录",
+  "deps": [
+   "get_current_user"
+  ],
+  "func": "review_certificate"
+ },
+ {
+  "method": "GET",
+  "path": "/api/admin/companies",
+  "auth": "需登录",
+  "deps": [
+   "get_current_user"
+  ],
+  "func": "get_companies"
+ },
+ {
+  "method": "POST",
+  "path": "/api/admin/companies/{entity_id}/recharge",
+  "auth": "需登录",
+  "deps": [
+   "get_current_user"
+  ],
+  "func": "recharge_promotion"
+ },
+ {
+  "method": "GET",
+  "path": "/api/admin/content-audits",
+  "auth": "需登录",
+  "deps": [
+   "get_current_user"
+  ],
+  "func": "list_content_audits"
+ },
+ {
+  "method": "POST",
+  "path": "/api/admin/content-audits/{audit_id}/resolve",
+  "auth": "需登录",
+  "deps": [
+   "get_current_user"
+  ],
+  "func": "resolve_content_audit"
+ },
+ {
+  "method": "GET",
+  "path": "/api/admin/jobs",
+  "auth": "需登录",
+  "deps": [
+   "get_current_user"
+  ],
+  "func": "get_all_jobs"
+ },
+ {
+  "method": "POST",
+  "path": "/api/admin/jobs/{job_id}/offline",
+  "auth": "需登录",
+  "deps": [
+   "get_current_user"
+  ],
+  "func": "admin_offline_job"
+ },
+ {
+  "method": "POST",
+  "path": "/api/admin/jobs/{job_id}/recheck",
+  "auth": "需登录",
+  "deps": [
+   "get_current_user"
+  ],
+  "func": "recheck_job_content"
+ },
+ {
+  "method": "GET",
+  "path": "/api/admin/reports",
+  "auth": "需登录",
+  "deps": [
+   "get_current_user"
+  ],
+  "func": "list_reports"
+ },
+ {
+  "method": "GET",
+  "path": "/api/admin/risk/jobs",
+  "auth": "需登录",
+  "deps": [
+   "get_current_user"
+  ],
+  "func": "list_risk_jobs"
+ },
+ {
+  "method": "POST",
+  "path": "/api/admin/risk/jobs/{job_id}/review",
+  "auth": "需登录",
+  "deps": [
+   "get_current_user"
+  ],
+  "func": "review_risk_job"
+ },
+ {
+  "method": "GET",
+  "path": "/api/admin/stats",
+  "auth": "需登录",
+  "deps": [
+   "get_current_user"
+  ],
+  "func": "get_stats"
+ },
+ {
+  "method": "GET",
+  "path": "/api/admin/verifications",
+  "auth": "需登录",
+  "deps": [
+   "get_current_user"
+  ],
+  "func": "list_verifications"
+ },
+ {
+  "method": "POST",
+  "path": "/api/admin/verifications/{verification_id}/review",
+  "auth": "需登录",
+  "deps": [
+   "get_current_user"
+  ],
+  "func": "review_verification"
+ },
+ {
+  "method": "POST",
+  "path": "/api/ads/get-token",
+  "auth": "需登录",
+  "deps": [
+   "get_current_user",
+   "get_current_user_id"
+  ],
+  "func": "get_ad_token"
+ },
+ {
+  "method": "POST",
+  "path": "/api/ads/watch-ad",
+  "auth": "需登录",
+  "deps": [
+   "get_current_user",
+   "get_current_user_id"
+  ],
+  "func": "watch_ad"
+ },
+ {
+  "method": "GET",
+  "path": "/api/audit/gov-dashboard",
+  "auth": "需登录",
+  "deps": [
+   "get_current_user"
+  ],
+  "func": "get_gov_dashboard"
+ },
+ {
+  "method": "POST",
+  "path": "/api/audit/verify",
+  "auth": "需登录",
+  "deps": [
+   "get_current_user"
+  ],
+  "func": "verify_entity"
+ },
+ {
+  "method": "GET",
+  "path": "/api/auth/captcha",
+  "auth": "⚠️ 无鉴权",
+  "deps": [],
+  "func": "get_captcha"
+ },
+ {
+  "method": "POST",
+  "path": "/api/auth/login",
+  "auth": "⚠️ 无鉴权",
+  "deps": [],
+  "func": "login"
+ },
+ {
+  "method": "POST",
+  "path": "/api/auth/switch-role",
+  "auth": "需登录",
+  "deps": [
+   "get_current_user"
+  ],
+  "func": "switch_role"
+ },
+ {
+  "method": "PUT",
+  "path": "/api/jobs/application/{app_id:int}",
+  "auth": "需登录+角色[merchant,provider]",
+  "deps": [
+   "get_current_user"
+  ],
+  "func": "update_app_status"
+ },
+ {
+  "method": "PUT",
+  "path": "/api/jobs/application/{app_id:int}/confirm-finish",
+  "auth": "需登录+角色[merchant,provider]",
+  "deps": [
+   "get_current_user"
+  ],
+  "func": "confirm_finish"
+ },
+ {
+  "method": "PUT",
+  "path": "/api/jobs/application/{app_id:int}/finish",
+  "auth": "需登录+角色[worker]",
+  "deps": [
+   "get_current_user"
+  ],
+  "func": "apply_finish"
+ },
+ {
+  "method": "PUT",
+  "path": "/api/jobs/application/{app_id:int}/reject-finish",
+  "auth": "需登录+角色[merchant,provider]",
+  "deps": [
+   "get_current_user"
+  ],
+  "func": "reject_finish"
+ },
+ {
+  "method": "POST",
+  "path": "/api/jobs/apply/{job_id:int}",
+  "auth": "需登录+角色[worker]",
+  "deps": [
+   "get_current_user"
+  ],
+  "func": "apply_job"
+ },
+ {
+  "method": "POST",
+  "path": "/api/jobs/create",
+  "auth": "需登录+角色[merchant,provider]",
+  "deps": [
+   "get_current_user"
+  ],
+  "func": "create_job"
+ },
+ {
+  "method": "GET",
+  "path": "/api/jobs/interview-count",
+  "auth": "需登录+角色[merchant,provider]",
+  "deps": [
+   "get_current_user"
+  ],
+  "func": "get_interview_count"
+ },
+ {
+  "method": "POST",
+  "path": "/api/jobs/interview/invite",
+  "auth": "需登录+角色[merchant,provider]",
+  "deps": [
+   "get_current_user"
+  ],
+  "func": "invite_interview"
+ },
+ {
+  "method": "PUT",
+  "path": "/api/jobs/interview/{app_id:int}/reply",
+  "auth": "需登录+角色[worker]",
+  "deps": [
+   "get_current_user"
+  ],
+  "func": "reply_interview"
+ },
+ {
+  "method": "GET",
+  "path": "/api/jobs/list",
+  "auth": "游客可访问（可选登录）",
+  "deps": [
+   "get_optional_user"
+  ],
+  "func": "get_jobs"
+ },
+ {
+  "method": "GET",
+  "path": "/api/jobs/my-applications",
+  "auth": "需登录+角色[worker,hq_ops]",
+  "deps": [
+   "get_current_user"
+  ],
+  "func": "get_my_applications"
+ },
+ {
+  "method": "GET",
+  "path": "/api/jobs/my-list",
+  "auth": "需登录+角色[merchant,provider,hq_ops]",
+  "deps": [
+   "get_current_user"
+  ],
+  "func": "get_my_jobs"
+ },
+ {
+  "method": "GET",
+  "path": "/api/jobs/pending-reviews",
+  "auth": "需登录+角色[merchant,provider]",
+  "deps": [
+   "get_current_user"
+  ],
+  "func": "get_pending_reviews"
+ },
+ {
+  "method": "GET",
+  "path": "/api/jobs/received",
+  "auth": "需登录+角色[merchant,provider]",
+  "deps": [
+   "get_current_user"
+  ],
+  "func": "get_received"
+ },
+ {
+  "method": "GET",
+  "path": "/api/jobs/received-count",
+  "auth": "需登录+角色[merchant,provider]",
+  "deps": [
+   "get_current_user"
+  ],
+  "func": "get_received_count"
+ },
+ {
+  "method": "POST",
+  "path": "/api/jobs/review",
+  "auth": "需登录+角色[merchant,provider]",
+  "deps": [
+   "get_current_user"
+  ],
+  "func": "submit_review"
+ },
+ {
+  "method": "GET",
+  "path": "/api/jobs/timeline/{app_id:int}",
+  "auth": "需登录",
+  "deps": [
+   "get_current_user"
+  ],
+  "func": "get_timeline"
+ },
+ {
+  "method": "DELETE",
+  "path": "/api/jobs/{job_id:int}",
+  "auth": "需登录+角色[merchant,provider]",
+  "deps": [
+   "get_current_user"
+  ],
+  "func": "delete_job"
+ },
+ {
+  "method": "GET",
+  "path": "/api/jobs/{job_id:int}",
+  "auth": "游客可访问（可选登录）",
+  "deps": [
+   "get_optional_user"
+  ],
+  "func": "get_job_detail"
+ },
+ {
+  "method": "POST",
+  "path": "/api/jobs/{job_id:int}/boost",
+  "auth": "需登录+角色[merchant,provider]",
+  "deps": [
+   "get_current_user"
+  ],
+  "func": "boost_job"
+ },
+ {
+  "method": "PUT",
+  "path": "/api/jobs/{job_id:int}/offline",
+  "auth": "需登录+角色[merchant,provider]",
+  "deps": [
+   "get_current_user"
+  ],
+  "func": "offline_job"
+ },
+ {
+  "method": "POST",
+  "path": "/api/jobs/{job_id:int}/promote",
+  "auth": "需登录",
+  "deps": [
+   "get_current_user"
+  ],
+  "func": "promote_job"
+ },
+ {
+  "method": "PUT",
+  "path": "/api/jobs/{job_id:int}/publish",
+  "auth": "需登录+角色[merchant,provider]",
+  "deps": [
+   "get_current_user"
+  ],
+  "func": "publish_draft_job"
+ },
+ {
+  "method": "PUT",
+  "path": "/api/jobs/{job_id:int}/refresh",
+  "auth": "需登录+角色[merchant,provider]",
+  "deps": [
+   "get_current_user"
+  ],
+  "func": "refresh_job"
+ },
+ {
+  "method": "GET",
+  "path": "/api/merchant/balance",
+  "auth": "需登录",
+  "deps": [
+   "get_current_user",
+   "get_current_user_id"
+  ],
+  "func": "get_balance"
+ },
+ {
+  "method": "GET",
+  "path": "/api/merchant/dashboard",
+  "auth": "需登录",
+  "deps": [
+   "get_current_user",
+   "get_current_user_id"
+  ],
+  "func": "get_dashboard"
+ },
+ {
+  "method": "GET",
+  "path": "/api/merchant/info",
+  "auth": "需登录",
+  "deps": [
+   "get_current_user",
+   "get_current_user_id"
+  ],
+  "func": "get_merchant_info"
+ },
+ {
+  "method": "PUT",
+  "path": "/api/merchant/info",
+  "auth": "需登录",
+  "deps": [
+   "get_current_user",
+   "get_current_user_id"
+  ],
+  "func": "update_merchant_info"
+ },
+ {
+  "method": "POST",
+  "path": "/api/merchant/verify",
+  "auth": "需登录",
+  "deps": [
+   "get_current_user",
+   "get_current_user_id"
+  ],
+  "func": "submit_verify"
+ },
+ {
+  "method": "GET",
+  "path": "/api/meta/cities",
+  "auth": "⚠️ 无鉴权",
+  "deps": [],
+  "func": "list_cities"
+ },
+ {
+  "method": "GET",
+  "path": "/api/meta/districts",
+  "auth": "⚠️ 无鉴权",
+  "deps": [],
+  "func": "list_districts"
+ },
+ {
+  "method": "GET",
+  "path": "/api/notifications/list",
+  "auth": "需登录",
+  "deps": [
+   "get_current_user",
+   "get_current_user_id"
+  ],
+  "func": "get_notifications"
+ },
+ {
+  "method": "PUT",
+  "path": "/api/notifications/read-all",
+  "auth": "需登录",
+  "deps": [
+   "get_current_user",
+   "get_current_user_id"
+  ],
+  "func": "read_all"
+ },
+ {
+  "method": "PUT",
+  "path": "/api/notifications/read/{noti_id}",
+  "auth": "需登录",
+  "deps": [
+   "get_current_user",
+   "get_current_user_id"
+  ],
+  "func": "read_notification"
+ },
+ {
+  "method": "GET",
+  "path": "/api/notifications/unread-count",
+  "auth": "需登录",
+  "deps": [
+   "get_current_user",
+   "get_current_user_id"
+  ],
+  "func": "get_unread_count"
+ },
+ {
+  "method": "GET",
+  "path": "/api/services/categories",
+  "auth": "⚠️ 无鉴权",
+  "deps": [],
+  "func": "list_categories"
+ },
+ {
+  "method": "GET",
+  "path": "/api/services/my-certificates",
+  "auth": "需登录",
+  "deps": [
+   "get_current_user"
+  ],
+  "func": "my_certificates"
+ },
+ {
+  "method": "POST",
+  "path": "/api/services/my-certificates",
+  "auth": "需登录",
+  "deps": [
+   "get_current_user"
+  ],
+  "func": "add_certificate"
+ },
+ {
+  "method": "GET",
+  "path": "/api/services/my-profile",
+  "auth": "需登录",
+  "deps": [
+   "get_current_user"
+  ],
+  "func": "my_profile"
+ },
+ {
+  "method": "GET",
+  "path": "/api/services/my-services",
+  "auth": "需登录",
+  "deps": [
+   "get_current_user"
+  ],
+  "func": "my_services"
+ },
+ {
+  "method": "POST",
+  "path": "/api/services/my-services",
+  "auth": "需登录",
+  "deps": [
+   "get_current_user"
+  ],
+  "func": "create_service"
+ },
+ {
+  "method": "PUT",
+  "path": "/api/services/my-services/{service_id}",
+  "auth": "需登录",
+  "deps": [
+   "get_current_user"
+  ],
+  "func": "update_service"
+ },
+ {
+  "method": "PUT",
+  "path": "/api/services/my-services/{service_id}/status",
+  "auth": "需登录",
+  "deps": [
+   "get_current_user"
+  ],
+  "func": "toggle_service"
+ },
+ {
+  "method": "POST",
+  "path": "/api/services/orders",
+  "auth": "需登录+角色[worker,user]",
+  "deps": [
+   "get_current_user"
+  ],
+  "func": "create_order"
+ },
+ {
+  "method": "GET",
+  "path": "/api/services/orders/my",
+  "auth": "需登录",
+  "deps": [
+   "get_current_user"
+  ],
+  "func": "my_orders"
+ },
+ {
+  "method": "GET",
+  "path": "/api/services/orders/provider",
+  "auth": "需登录",
+  "deps": [
+   "get_current_user"
+  ],
+  "func": "provider_orders"
+ },
+ {
+  "method": "PUT",
+  "path": "/api/services/orders/{order_id}/accept",
+  "auth": "需登录",
+  "deps": [
+   "get_current_user"
+  ],
+  "func": "accept_order"
+ },
+ {
+  "method": "PUT",
+  "path": "/api/services/orders/{order_id}/finish",
+  "auth": "需登录",
+  "deps": [
+   "get_current_user"
+  ],
+  "func": "finish_order"
+ },
+ {
+  "method": "GET",
+  "path": "/api/services/providers",
+  "auth": "⚠️ 无鉴权",
+  "deps": [],
+  "func": "list_providers"
+ },
+ {
+  "method": "GET",
+  "path": "/api/services/providers/{profile_id}",
+  "auth": "⚠️ 无鉴权",
+  "deps": [],
+  "func": "get_provider"
+ },
+ {
+  "method": "GET",
+  "path": "/api/services/providers/{profile_id}/reviews",
+  "auth": "⚠️ 无鉴权",
+  "deps": [],
+  "func": "list_provider_reviews"
+ },
+ {
+  "method": "POST",
+  "path": "/api/services/reviews",
+  "auth": "需登录",
+  "deps": [
+   "get_current_user"
+  ],
+  "func": "create_review"
+ },
+ {
+  "method": "GET",
+  "path": "/api/tasks/promotion",
+  "auth": "需登录",
+  "deps": [
+   "get_current_user"
+  ],
+  "func": "promotion_stats"
+ },
+ {
+  "method": "POST",
+  "path": "/api/upload/normal",
+  "auth": "需登录",
+  "deps": [
+   "get_current_user",
+   "get_current_user_id"
+  ],
+  "func": "upload_normal_image"
+ },
+ {
+  "method": "POST",
+  "path": "/api/upload/verify",
+  "auth": "需登录",
+  "deps": [
+   "get_current_user",
+   "get_current_user_id"
+  ],
+  "func": "upload_verify_doc"
+ },
+ {
+  "method": "POST",
+  "path": "/api/user/exchange",
+  "auth": "需登录",
+  "deps": [
+   "get_current_user",
+   "get_current_user_id"
+  ],
+  "func": "exchange_item"
+ },
+ {
+  "method": "GET",
+  "path": "/api/user/points",
+  "auth": "需登录",
+  "deps": [
+   "get_current_user",
+   "get_current_user_id"
+  ],
+  "func": "get_points"
+ },
+ {
+  "method": "GET",
+  "path": "/api/user/points/history",
+  "auth": "需登录",
+  "deps": [
+   "get_current_user",
+   "get_current_user_id"
+  ],
+  "func": "get_points_history"
+ },
+ {
+  "method": "GET",
+  "path": "/api/user/profile",
+  "auth": "需登录",
+  "deps": [
+   "get_current_user",
+   "get_current_user_id"
+  ],
+  "func": "get_profile"
+ },
+ {
+  "method": "GET",
+  "path": "/api/user/resume",
+  "auth": "需登录",
+  "deps": [
+   "get_current_user",
+   "get_current_user_id"
+  ],
+  "func": "get_resume"
+ },
+ {
+  "method": "PUT",
+  "path": "/api/user/resume",
+  "auth": "需登录",
+  "deps": [
+   "get_current_user",
+   "get_current_user_id"
+  ],
+  "func": "save_resume"
+ },
+ {
+  "method": "GET",
+  "path": "/api/user/talents",
+  "auth": "需登录+角色[merchant,provider]",
+  "deps": [
+   "get_current_user"
+  ],
+  "func": "get_talents"
+ },
+ {
+  "method": "POST",
+  "path": "/api/user/talents/{talent_id}/contact",
+  "auth": "需登录+角色[merchant,provider]",
+  "deps": [
+   "get_current_user"
+  ],
+  "func": "get_talent_contact"
+ },
+ {
+  "method": "POST",
+  "path": "/api/user/verify",
+  "auth": "需登录",
+  "deps": [
+   "get_current_user",
+   "get_current_user_id"
+  ],
+  "func": "submit_verify"
+ },
+ {
+  "method": "GET",
+  "path": "/api/user/verify-status",
+  "auth": "需登录",
+  "deps": [
+   "get_current_user",
+   "get_current_user_id"
+  ],
+  "func": "get_verify_status"
+ },
+ {
+  "method": "POST",
+  "path": "/api/user/verify/liveness",
+  "auth": "需登录",
+  "deps": [
+   "get_current_user",
+   "get_current_user_id"
+  ],
+  "func": "submit_liveness"
+ },
+ {
+  "method": "GET",
+  "path": "/health",
+  "auth": "⚠️ 无鉴权",
+  "deps": [],
+  "func": "health_check"
+ }
+]

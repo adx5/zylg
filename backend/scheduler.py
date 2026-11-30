@@ -3,9 +3,9 @@ import os
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from apscheduler.triggers.interval import IntervalTrigger
 from datetime import datetime, timedelta
-from sqlalchemy import select, update
+from sqlalchemy import select, update, text
 from sqlalchemy.exc import IntegrityError
-from database import AsyncSessionLocal, redis_client
+from database import AsyncSessionLocal, engine, redis_client
 from models import JobApplication, ApplicationLog, Notification, User, Job, PointTransaction
 from services.promotion import award_promotion
 
@@ -15,28 +15,52 @@ scheduler = AsyncIOScheduler()
 REWARD_POINTS = 50
 
 
-async def auto_finish_jobs():
-    # 🚨 Redis 不可用直接报警，不静默
-    if not redis_client:
-        print("🚨 [ALERT] 定时任务严重警告: Redis 未配置，无法执行分布式锁，任务中止。")
-        return
+async def auto_finish_jobs(force: bool = False):
+    """超时自动结单。
 
+    force=True 时忽略 AUTO_FINISH_HOURS 开关（仅供管理端手动触发做验证）。
+    返回统计，便于接口回显与测试断言。
+    """
+    # 🚨 分布式锁：优先 Redis；Redis 未配置/不可用时降级为 PostgreSQL 咨询锁，
+    #    保证多实例部署下同一时刻只有一个进程在跑（单机也能正常工作）。
     # 72 小时不写死，读取环境变量，如果未配置（默认0）则不执行
     timeout_hours_str = os.environ.get("AUTO_FINISH_HOURS", "0")
-    if timeout_hours_str == "0":
-        return
-    timeout_hours = int(timeout_hours_str)
+    if timeout_hours_str == "0" and not force:
+        return {"processed": 0, "credited": 0, "skipped": 0, "error": "disabled"}
+    timeout_hours = int(timeout_hours_str) if timeout_hours_str != "0" else 0
+
+    stats = {"processed": 0, "credited": 0, "skipped": 0, "error": "", "lock": ""}
 
     lock_key = "scheduler:auto_finish_jobs"
-    try:
-        is_locked = await redis_client.set(lock_key, "1", ex=60, nx=True)
-        if not is_locked:
-            return
-    except Exception as e:
-        print(f"🚨 [ALERT] 定时任务 Redis 锁异常: {e}")
-        return
+    redis_available = False
+    if redis_client:
+        try:
+            is_locked = await redis_client.set(lock_key, "1", ex=60, nx=True)
+            if not is_locked:
+                stats["error"] = "locked"
+                return stats
+            redis_available = True
+            stats["lock"] = "redis"
+        except Exception as e:
+            print(f"🚨 [ALERT] Redis 锁异常，降级为 PG 咨询锁: {e}")
+            redis_available = False
+
+    # PG 咨询锁的 key（固定值，全平台同一把锁）
+    PG_LOCK_ID = 918273645
+    lock_conn = None
 
     try:
+        if not redis_available:
+            # 用独立连接持锁：session 关闭会还池导致锁不释放，必须单独管理
+            lock_conn = await engine.connect()
+            got = (await lock_conn.execute(text("select pg_try_advisory_lock(:k)"), {"k": PG_LOCK_ID})).scalar()
+            if not got:
+                stats["error"] = "locked"
+                await lock_conn.close()
+                lock_conn = None
+                return stats
+            stats["lock"] = "postgres_advisory"
+
         async with AsyncSessionLocal() as db:
             timeout_time = datetime.utcnow() - timedelta(hours=timeout_hours)
 
@@ -48,6 +72,7 @@ async def auto_finish_jobs():
             expired_apps = result.scalars().all()
 
             for app in expired_apps:
+                stats["processed"] += 1
                 try:
                     # 🚨 修复：每笔工单独立 SAVEPOINT。
                     # 原实现遇到 IntegrityError 时对整个 session 调用 rollback()，
@@ -65,12 +90,14 @@ async def auto_finish_jobs():
 
                         res = await db.execute(stmt)
                         if res.rowcount == 0:
+                            stats["skipped"] += 1
                             continue
 
                         # 补空值兜底
                         worker = await db.get(User, app.worker_id)
                         job = await db.get(Job, app.job_id)
                         if not worker or not job:
+                            stats["skipped"] += 1
                             continue
 
                         ref_no = f"auto_settle:{app.id}"  # 幂等键
@@ -85,6 +112,7 @@ async def auto_finish_jobs():
                         ))
                         # 唯一键冲突在这里抛出（说明该单已发过积分）
                         await db.flush()
+                        stats["credited"] += 1
 
                         db.add(ApplicationLog(
                             application_id=app.id, operator_type="system",
@@ -104,16 +132,29 @@ async def auto_finish_jobs():
                         ))
                 except IntegrityError:
                     # 该单已发过积分，跳过；savepoint 已回滚，不影响本轮其它工单
+                    stats["skipped"] += 1
                     continue
 
             await db.commit()
     except Exception as e:
         print(f"🚨 [ALERT] 定时任务执行异常: {e}")
+        stats["error"] = str(e)
     finally:
-        try:
-            await redis_client.delete(lock_key)
-        except Exception:
-            pass
+        if redis_available:
+            try:
+                await redis_client.delete(lock_key)
+            except Exception:
+                pass
+        if lock_conn is not None:
+            try:
+                await lock_conn.execute(text("select pg_advisory_unlock(:k)"), {"k": PG_LOCK_ID})
+                await lock_conn.commit()
+            except Exception:
+                pass
+            finally:
+                await lock_conn.close()
+
+    return stats
 
 
 def start_scheduler():

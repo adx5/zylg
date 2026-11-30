@@ -37,14 +37,31 @@ def create_access_token(user_id: int, role: str, city_id: str, token_version: in
 
 
 async def _decode_and_verify_user(token: str, db: AsyncSession) -> User:
-    """内部方法：解析 Token 并强校验数据库中的版本号"""
+    """内部方法：解析 Token 并强校验数据库中的版本号
+
+    Sprint 0 加固：
+      · 固定 HS256，PyJWT 会拒绝 alg=none / 非对称算法混淆
+      · 强制要求 exp / user_id / token_version 声明，缺一即 401
+      · 严格类型校验，防止 "1" 这类字符串绕过
+    """
     try:
-        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
-        user_id = payload.get("user_id")
-        token_version = payload.get("token_version")
+        payload = jwt.decode(
+            token,
+            SECRET_KEY,
+            algorithms=[ALGORITHM],
+            options={"require": ["exp", "user_id", "token_version"]},
+        )
     except jwt.ExpiredSignatureError:
         raise HTTPException(status_code=401, detail="登录已过期，请重新登录")
     except jwt.PyJWTError:
+        raise HTTPException(status_code=401, detail="身份凭证无效")
+
+    user_id = payload.get("user_id")
+    token_version = payload.get("token_version")
+
+    if not isinstance(user_id, int) or isinstance(user_id, bool):
+        raise HTTPException(status_code=401, detail="身份凭证无效")
+    if not isinstance(token_version, int) or isinstance(token_version, bool):
         raise HTTPException(status_code=401, detail="身份凭证无效")
 
     user = await db.get(User, user_id)

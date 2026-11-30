@@ -4,13 +4,17 @@ from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 from database import get_db
-from models import User, CooperationEntity, GlobalConfig
+from models import User, CooperationEntity, GlobalConfig, InvitationCode
 from core.security import create_access_token, SELF_REGISTER_ROLES, get_current_user
 from services.captcha import create_captcha, verify_captcha, captcha_enabled
 import datetime
 import os
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
+
+# Sprint 0：是否允许「任意手机号登录即自动注册」。生产建议 ALLOW_AUTO_REGISTER=false
+ALLOW_AUTO_REGISTER = os.environ.get("ALLOW_AUTO_REGISTER", "true").strip().lower() in (
+    "1", "true", "yes", "on")
 
 
 class LoginReq(BaseModel):
@@ -19,6 +23,8 @@ class LoginReq(BaseModel):
     # 图形验证码（ENABLE_CAPTCHA=false 时可不传）
     captcha_id: str = ""
     captcha_code: str = ""
+    # 邀请码 / 地推渠道码（生产关闭自动注册后必填）
+    invite_code: str = ""
 
 
 @router.get("/captcha")
@@ -96,6 +102,33 @@ async def login(req: LoginReq, db: AsyncSession = Depends(get_db)):
     default_city_id = await resolve_default_city_id(db)
 
     if not user:
+        # Sprint 0：可关闭「任意手机号自动注册」（生产必须关闭）
+        if not ALLOW_AUTO_REGISTER:
+            code = (req.invite_code or "").strip()
+            inv = None
+            if code:
+                inv = (await db.execute(
+                    select(InvitationCode).where(InvitationCode.code == code)
+                )).scalar_one_or_none()
+
+            now = datetime.datetime.utcnow()
+            valid = (
+                inv is not None
+                and inv.status == "active"
+                and (inv.expires_at is None or inv.expires_at > now)
+                and (inv.used_count or 0) < (inv.quota or 0)
+            )
+            if not valid:
+                raise HTTPException(
+                    status_code=403,
+                    detail="注册需邀请码：请通过地推人员或合作渠道获取后再注册",
+                )
+            if inv.role_hint and inv.role_hint != target_role_clean:
+                raise HTTPException(
+                    status_code=403,
+                    detail=f"该邀请码仅限注册「{inv.role_hint}」身份，请更换邀请码或身份",
+                )
+            inv.used_count = (inv.used_count or 0) + 1
         # 🚨 管理端角色禁止自助注册，必须由平台开通（否则任何人都能注册成 hq_ops）
         if target_role_clean not in SELF_REGISTER_ROLES:
             raise HTTPException(

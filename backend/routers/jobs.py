@@ -8,7 +8,10 @@ from datetime import datetime, timedelta
 from database import get_db
 # 🚨 核心修复：补上了 PointTransaction 的导入
 from models import Job, JobApplication, User, CooperationEntity, Notification, Review, Interview, ApplicationLog, \
-    PointTransaction, City, JobPromotion, ContentAudit
+    PointTransaction, City, JobPromotion, ContentAudit, JobPublishPath, ResponsibilityChain
+from services.chain_hash import (
+    MAX_FILES, compute_chain_hash, fetch_file_sha256, verify_contract_files,
+)
 from core.security import get_current_user, get_optional_user, require_roles, apply_city_filter, verify_resource_city
 from services.risk_rules import evaluate_job
 from services.content_audit import audit_content
@@ -34,6 +37,9 @@ class JobCreateReq(BaseModel):
     cover_image: Optional[str] = ""
     # 本岗位每成功推广一单奖励的积分（B 端发布时设定）
     promotion_points: int = 0
+    # Sprint 1：三轨制发岗路径
+    path_type: str = "enterprise_self"
+    publisher_entity_id: Optional[int] = None
 
 
 class ReviewReq(BaseModel):
@@ -254,6 +260,10 @@ async def create_job(req: JobCreateReq, db: AsyncSession = Depends(get_db),
                          deny_message="当前账号为求职者身份，请先完成商家认证后再发布岗位"))):
     res = await db.execute(select(CooperationEntity).where(CooperationEntity.user_id == current_user.id))
     entity = res.scalar_one_or_none()
+
+    path_type = (req.path_type or "enterprise_self").strip()
+    if path_type not in ("enterprise_self", "cert_broker", "zero_market"):
+        raise HTTPException(status_code=400, detail="发岗路径类型不合法")
     # 🚨 统一规则：新增岗位一律先落草稿（不对外展示），
     #    备案通过后由 B 端在列表手动「上架」，上架时才走平台内容审核。
     initial_status = "draft"
@@ -286,9 +296,24 @@ async def create_job(req: JobCreateReq, db: AsyncSession = Depends(get_db),
               risk_score=int(round(risk.score * 100)),
               risk_points=json.dumps(risk.to_dict(), ensure_ascii=False),
               risk_status=risk.decision,
-              risk_checked_at=datetime.utcnow())
+              risk_checked_at=datetime.utcnow(),
+              main_path_type=req.path_type)
     db.add(job)
+    await db.flush()
+
+    # Sprint 1：三轨制。企业直发自动成为主档案；代发路径必须由运营指定主档案后才能上架
+    path = JobPublishPath(
+        job_id=job.id,
+        path_type=req.path_type,
+        is_main_record=(req.path_type == "enterprise_self"),
+        publisher_user_id=current_user.id,
+        publisher_entity_id=req.publisher_entity_id or (entity.id if entity else None),
+        city_id=current_user.city_id,
+        status="draft",
+    )
+    db.add(path)
     await db.commit()
+    await db.refresh(path)
 
     if risk.decision == "blocked":
         message = f"已保存为草稿（内容审核未通过，需修改后重新提交）：{risk.as_text()}"
@@ -296,6 +321,7 @@ async def create_job(req: JobCreateReq, db: AsyncSession = Depends(get_db),
         message = "已保存到草稿箱，完成备案后可在岗位管理中点击「上架」"
 
     return {"code": 0, "message": message, "status": initial_status,
+            "job_id": job.id, "path_id": path.id, "path_type": req.path_type,
             "promotion_points": promo_points, "risk": risk.to_dict()}
 
 
@@ -372,6 +398,10 @@ async def get_job_detail(
     entity = merchant.scalar_one_or_none()
     ext_info = entity.ext_info if (entity and entity.ext_info) else {}
 
+    # 累计曝光：每次 C 端打开详情 +1（真实计数，供 B 端工作台展示）
+    job.views = (job.views or 0) + 1
+    await db.commit()
+
     return {
         "code": 0,
         "data": {
@@ -402,18 +432,64 @@ async def publish_draft_job(job_id: int, db: AsyncSession = Depends(get_db),
                             current_user: User = Depends(require_roles(
                                 ["merchant", "provider"],
                                 deny_message="当前账号为求职者身份，请先完成商家认证后再上架岗位"))):
+    """上架：资质/责任链/内容三重校验。
+
+    Sprint 1 契约：业务性退回一律 200 + status=draft + reason，不再用 403/400 报错。
+    """
     ent_res = await db.execute(select(CooperationEntity).where(CooperationEntity.user_id == current_user.id))
     entity = ent_res.scalar_one_or_none()
-    if not entity or entity.status != "active": raise HTTPException(status_code=403, detail="企业未认证")
+
     job = await db.get(Job, job_id)
-    if not job or job.merchant_id != current_user.id: raise HTTPException(status_code=404, detail="岗位不存在")
+    if not job or job.merchant_id != current_user.id:
+        raise HTTPException(status_code=404, detail="岗位不存在")
 
     verify_resource_city(job.city_id, current_user)
 
-    # 🚨 上架即触发内容审核（AI 语义模型 + 规则兜底）
-    #    人工复核已放行（risk_status=pass）的岗位不再重复审核
-    manual_ok = job.risk_status == "pass"
+    async def draft_fallback(reason: str, message: str):
+        job.publish_status = "draft"
+        await db.commit()
+        return {"code": 0, "status": "draft", "reason": reason, "message": message}
 
+    # 1) 资质：企业未认证或过期 → 草稿兜底（不是 403）
+    if not entity or entity.status != "active":
+        return await draft_fallback(
+            "QUALIFICATION_EXPIRED", "已暂存草稿，完成企业备案后可上架")
+
+    # 2) 三轨制：必须存在主档案；代发路径必须有责任链且哈希校验通过
+    paths = (await db.execute(
+        select(JobPublishPath).where(JobPublishPath.job_id == job.id))).scalars().all()
+    main_path = next((p for p in paths if p.is_main_record), None)
+    if not main_path:
+        return await draft_fallback(
+            "MAIN_RECORD_NOT_ASSIGNED", "已暂存草稿，待平台运营指定主发岗档案后上架")
+
+    if main_path.path_type != "enterprise_self":
+        chain = (await db.execute(
+            select(ResponsibilityChain).where(
+                ResponsibilityChain.publish_path_id == main_path.id))).scalar_one_or_none()
+        if not chain:
+            return await draft_fallback(
+                "CHAIN_MISSING", "已暂存草稿，代发路径需上传红章合同链后才能上架")
+
+        # 关键：重新拉取文件流校验真实哈希（前端传的 sha256 不可信）
+        ok, detail = await verify_contract_files(chain.contract_files or [])
+        recomputed = compute_chain_hash(job.id, main_path.path_type,
+                                        chain.nodes or [], chain.contract_files or [])
+        if not ok or recomputed != chain.chain_hash:
+            chain.status = "invalid"
+            job.chain_status = "invalid"
+            await db.commit()
+            return await draft_fallback(
+                "CHAIN_HASH_MISMATCH",
+                "合同材料校验未通过（文件已被替换或哈希不一致），已暂存草稿")
+
+        chain.status = "verified"
+        body = main_path.path_type
+        job.chain_status = "verified"
+        job.main_path_type = body
+
+    # 3) 内容审核（AI 语义 + 规则兜底）；命中拦截 → 草稿兜底
+    manual_ok = job.risk_status == "pass"
     if not manual_ok:
         audit = await audit_content(
             job.title, job.description or "", job.requirement or "", job.salary or "")
@@ -427,21 +503,127 @@ async def publish_draft_job(job_id: int, db: AsyncSession = Depends(get_db),
                 decision="blocked", reason=audit.get("reason", ""),
                 source=audit.get("source", "ai"), model=audit.get("model", ""),
             ))
+            job.publish_status = "draft"
             await db.commit()
-            raise HTTPException(
-                status_code=400,
-                detail=f"内容审核未通过：{audit.get('reason') or '命中平台内容规范'}",
-            )
+            return {"code": 0, "status": "draft", "reason": "CONTENT_BLOCKED",
+                    "message": f"内容需调整，已暂存草稿：{audit.get('reason') or '命中平台内容规范'}"}
 
         job.risk_status = "pass" if audit["decision"] == "pass" else "review"
     else:
         job.risk_status = "pass"
 
     job.publish_status = "active"
+    main_path.status = "active"
     await db.commit()
 
     msg = "岗位已成功上架" if job.risk_status == "pass" else "岗位已上架，内容待平台人工复核"
-    return {"code": 0, "message": msg, "risk_status": job.risk_status}
+    return {"code": 0, "status": "active", "message": msg, "risk_status": job.risk_status,
+            "path_type": main_path.path_type}
+
+
+# ==========================================
+# 责任链（红章合同链）
+# ==========================================
+class ChainSubmitReq(BaseModel):
+    publish_path_id: int
+    nodes: list = []
+    contract_files: list = []
+
+
+@router.post("/{job_id:int}/responsibility-chain")
+async def submit_responsibility_chain(job_id: int, req: ChainSubmitReq,
+                                      db: AsyncSession = Depends(get_db),
+                                      current_user: User = Depends(require_roles(
+                                          ["merchant", "provider"],
+                                          deny_message="当前账号无权提交合同链"))):
+    job = await db.get(Job, job_id)
+    if not job or job.merchant_id != current_user.id:
+        raise HTTPException(status_code=404, detail="岗位不存在")
+    verify_resource_city(job.city_id, current_user)
+
+    path = await db.get(JobPublishPath, req.publish_path_id)
+    if not path or path.job_id != job.id:
+        raise HTTPException(status_code=404, detail="发岗路径不存在")
+
+    if len(req.contract_files or []) > MAX_FILES:
+        raise HTTPException(status_code=400, detail=f"单据最多 {MAX_FILES} 份合同文件")
+    if not req.contract_files:
+        raise HTTPException(status_code=400, detail="代发路径必须上传红章合同文件")
+    if not req.nodes:
+        raise HTTPException(status_code=400, detail="责任链节点不能为空")
+    for n in req.nodes:
+        lv = n.get("level")
+        if not isinstance(lv, int) or lv < 0 or lv > 999:
+            raise HTTPException(status_code=400, detail="节点层级 level 必须在 0~999 之间")
+
+    exist = (await db.execute(
+        select(ResponsibilityChain).where(ResponsibilityChain.publish_path_id == path.id)
+    )).scalar_one_or_none()
+    if exist:
+        raise HTTPException(status_code=409, detail="该路径已存在责任链，请走变更流程")
+
+    # 真实哈希：逐个下载校验，并用后端计算的哈希覆盖前端声明值
+    verified_files = []
+    for f in req.contract_files:
+        url = f.get("url")
+        if not url:
+            raise HTTPException(status_code=400, detail="合同文件缺少 url")
+        try:
+            actual = await fetch_file_sha256(url)
+        except Exception as exc:
+            raise HTTPException(status_code=400, detail=f"合同文件下载失败：{str(exc)[:80]}")
+        declared = f.get("sha256")
+        if declared and declared != actual:
+            raise HTTPException(
+                status_code=400,
+                detail="合同文件哈希与声明不一致（文件可能已被替换）")
+        verified_files.append({**f, "sha256": actual})
+
+    chain_hash = compute_chain_hash(job.id, path.path_type, req.nodes, verified_files)
+    chain = ResponsibilityChain(
+        job_id=job.id, publish_path_id=path.id, city_id=job.city_id,
+        chain_level=max((n.get("level", 0) for n in req.nodes), default=0),
+        nodes=req.nodes, contract_files=verified_files,
+        chain_hash=chain_hash, status="pending_review",
+    )
+    db.add(chain)
+    job.chain_status = "pending_review"
+    path.status = "pending_review"
+    await db.commit()
+    await db.refresh(chain)
+
+    return {"code": 0, "status": "pending_review", "chain_id": chain.id,
+            "chain_hash": chain_hash}
+
+
+@router.get("/{job_id:int}/responsibility-chain")
+async def get_responsibility_chain(job_id: int, verify: bool = False,
+                                   db: AsyncSession = Depends(get_db),
+                                   current_user: User = Depends(get_current_user)):
+    job = await db.get(Job, job_id)
+    if not job:
+        raise HTTPException(status_code=404, detail="岗位不存在")
+    verify_resource_city(job.city_id, current_user)
+
+    chain = (await db.execute(
+        select(ResponsibilityChain).where(ResponsibilityChain.job_id == job_id)
+    )).scalars().first()
+    if not chain:
+        raise HTTPException(status_code=404, detail="该岗位暂无责任链")
+
+    hash_valid = None
+    file_check = []
+    if verify:
+        ok, file_check = await verify_contract_files(chain.contract_files or [])
+        recomputed = compute_chain_hash(job.id, job.main_path_type or "", chain.nodes or [],
+                                        chain.contract_files or [])
+        hash_valid = bool(ok and recomputed == chain.chain_hash)
+
+    return {"code": 0, "data": {
+        "chain_id": chain.id, "chain_hash": chain.chain_hash, "status": chain.status,
+        "hash_valid": hash_valid, "file_check": file_check,
+        "nodes": chain.nodes or [], "contract_files": chain.contract_files or [],
+    }}
 
 
 @router.post("/{job_id:int}/promote")
