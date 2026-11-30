@@ -66,6 +66,10 @@
 
           <div class="right-actions">
             <!-- 加热置顶（消耗推广余额） -->
+            <!-- 代发路径：合同链入口 -->
+            <button class="btn-gray text-orange"
+                    v-if="item.main_path_type && item.main_path_type !== 'enterprise_self'"
+                    @click.stop="goChain(item)">合同链</button>
             <button class="btn-gray text-orange" v-if="currentTab === 'active'" @click.stop="boost(item)">加热置顶</button>
             <!-- 草稿箱内，企业已认证，显示上架按钮 -->
             <button class="btn-gray text-green" v-if="item.publish_status === 'draft' && isVerified" @click.stop="publishJob(item)">立即上架</button>
@@ -92,7 +96,11 @@
 
 <script setup>
 import { ref, computed, onMounted } from 'vue'
+import { useRouter } from 'vue-router'
 import api from '../../api'
+import { handlePublishResult } from '../../utils/draft'
+
+const router = useRouter()
 
 const currentTab = ref('active')
 const rawJobs = ref([])
@@ -154,12 +162,14 @@ const filteredJobs = computed(() => {
 const publishJob = async (item) => {
   try {
     const res = await api.put(`/jobs/${item.id}/publish`)
-    window.$toast(res.message || '岗位已成功上架')
-    loadJobs() // 刷新列表，它会自动飞去“在招岗位”
+    handlePublishResult(res, router)
+    loadJobs()
   } catch (err) {
-    window.$toast('上架失败，请确认企业是否已通过审核')
+    window.$toast(err.response?.data?.detail || '上架失败')
   }
 }
+
+const goChain = (item) => router.push(`/merchant/contract-chain/${item.id}`)
 
 const offlineJob = async (item) => {
   if (!window.confirm(`确认下架【${item.title}】吗？下架后 C 端不再展示，可随时重新上架。`)) return

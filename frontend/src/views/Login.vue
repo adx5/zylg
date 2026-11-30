@@ -64,12 +64,13 @@
 
 <script setup>
 import { ref, computed } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import api from '../api'
 import { useUserStore } from '../store/user'
 
 const userStore = useUserStore()
 const route = useRoute()
+const router = useRouter()
 
 // 回跳地址（游客触发动作后被引导登录）
 const redirectPath = typeof route.query.redirect === 'string' ? route.query.redirect : ''
@@ -150,6 +151,16 @@ const handleLogin = async () => {
       phone: phone.value,
       target_role: selectedRole.value
     })
+
+    // Sprint 1：管理端 2FA（超管/财务/属地监管强制）
+    if (res.data?.otp_setup_required || res.data?.need_otp) {
+      sessionStorage.setItem('otp_ticket', res.data.otp_ticket || '')
+      sessionStorage.setItem('otp_mode', res.data.otp_setup_required ? 'setup' : 'verify')
+      sessionStorage.setItem('otp_role', selectedRole.value)
+      router.push('/otp-bind')
+      return
+    }
+
     userStore.setLogin(res.data, selectedRole.value)
     window.$toast('登录成功')
     setTimeout(afterLogin, 400)
@@ -197,6 +208,13 @@ const goToAdmin = async (role) => {
       phone: adminPhone,
       target_role: ADMIN_ROLE_MAP[role]
     })
+    if (res.data?.otp_setup_required || res.data?.need_otp) {
+      sessionStorage.setItem('otp_ticket', res.data.otp_ticket || '')
+      sessionStorage.setItem('otp_mode', res.data.otp_setup_required ? 'setup' : 'verify')
+      sessionStorage.setItem('otp_role', role)
+      router.push('/otp-bind')
+      return
+    }
     userStore.setLogin(res.data, role)
   } catch (err) {
     return window.$toast(err.response?.data?.detail || '该手机号未开通管理端权限')

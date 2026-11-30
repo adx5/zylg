@@ -286,6 +286,27 @@ async def extend_invitation_code(code_id: int, req: InvitationActionReq,
         "expires_at": row.expires_at.strftime("%Y-%m-%d")}}
 
 
+@router.get("/publish-paths")
+async def list_publish_paths(status: str = "pending_review",
+                             db: AsyncSession = Depends(get_db),
+                             current_user: User = Depends(admin_required)):
+    """发岗档案列表（代发路径审核 + 指定主档案）"""
+    query = select(JobPublishPath, Job.title).join(
+        Job, Job.id == JobPublishPath.job_id
+    ).order_by(JobPublishPath.id.desc()).limit(200)
+    if status != "all":
+        query = query.where(JobPublishPath.status == status)
+    query = _city_scope(query, current_user, JobPublishPath)
+
+    rows = (await db.execute(query)).all()
+    return {"code": 0, "data": [{
+        "id": p.id, "job_id": p.job_id, "job_title": title,
+        "path_type": p.path_type, "is_main_record": bool(p.is_main_record),
+        "status": p.status, "city_id": p.city_id,
+        "created_at": p.created_at.strftime("%Y-%m-%d %H:%M") if p.created_at else "",
+    } for p, title in rows]}
+
+
 @router.post("/publish-paths/{path_id}/set-main")
 async def set_main_publish_path(path_id: int, db: AsyncSession = Depends(get_db),
                                 current_user: User = Depends(admin_required)):

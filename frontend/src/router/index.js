@@ -10,6 +10,8 @@ const router = createRouter({
   // 通用实名认证页：求职者与服务商共用（不再强制跳 /worker 导致身份校验踢人）
   { path: '/verify', component: () => import('../views/worker/WorkerVerify.vue'), meta: { requireAuth: true } },
     { path: '/login', component: () => import('../views/Login.vue') },
+  // 管理端 2FA 绑定/校验（凭 otp_ticket 访问，不需要登录态）
+  { path: '/otp-bind', component: () => import('../views/OtpBind.vue') },
 
     {
       path: '/worker',
@@ -55,6 +57,7 @@ const router = createRouter({
       ]
     },
     { path: '/merchant/job-create', component: () => import('../views/merchant/MerchantJobs.vue'), meta: { role: 'merchant', requireAuth: true } },
+    { path: '/merchant/contract-chain/:jobId', component: () => import('../views/merchant/ContractChain.vue'), meta: { role: 'merchant', requireAuth: true } },
     { path: '/merchant/info', component: () => import('../views/merchant/MerchantInfo.vue'), meta: { role: 'merchant', requireAuth: true } },
     { path: '/merchant/verify', component: () => import('../views/merchant/MerchantVerify.vue'), meta: { role: 'merchant', requireAuth: true } },
 

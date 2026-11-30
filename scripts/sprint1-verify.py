@@ -146,6 +146,16 @@ def main():
     check("伪造哈希被拒", 400, r.status_code, r.status_code == 400,
           (r.json().get("detail") or "")[:30])
 
+    # 前端路径：nodes 留空时由后端按路径自动补全
+    r = c.post(f"{BASE}/api/jobs/{job2_id}/responsibility-chain", headers=MH, json={
+        "publish_path_id": path2_id, "nodes": [],
+        "contract_files": [{"node_level": 0, "type": "red_seal_contract", "url": url,
+                            "sha256": real_sha}],
+    })
+    check("nodes 留空后端自动补全", "200/pending_review",
+          f"{r.status_code}/{r.json().get('status')}",
+          r.status_code == 200 and r.json().get("status") == "pending_review")
+
     # 同一路径重复提交 → 409（业务预期）
     r = c.post(f"{BASE}/api/jobs/{job_id}/responsibility-chain", headers=MH, json={
         "publish_path_id": path_id, "nodes": [{"level": 0, "role": "employer", "user_id": 43}],

@@ -134,7 +134,36 @@ async def get_my_jobs(
     entity = m_res.scalar_one_or_none()
     is_verified = (entity.status == "active") if entity else False
     result = await db.execute(select(Job).where(Job.merchant_id == current_user.id).order_by(Job.id.desc()))
-    return {"code": 0, "is_verified": is_verified, "data": result.scalars().all()}
+    jobs = result.scalars().all()
+
+    # 附带主档案路径信息（前端据此决定是否展示「合同链」入口）
+    main_paths = {}
+    if jobs:
+        rows = (await db.execute(
+            select(JobPublishPath).where(
+                JobPublishPath.job_id.in_([j.id for j in jobs]),
+                JobPublishPath.is_main_record == True)  # noqa: E712
+        )).scalars().all()
+        main_paths = {p.job_id: p for p in rows}
+
+    data = []
+    for j in jobs:
+        p = main_paths.get(j.id)
+        data.append({
+            "id": j.id, "title": j.title, "salary": j.salary, "location": j.location,
+            "job_type": j.job_type, "filter_tag": j.filter_tag, "tags": j.tags,
+            "description": j.description, "requirement": j.requirement,
+            "cover_image": j.cover_image or "", "district": j.district or "",
+            "publish_status": j.publish_status, "risk_status": j.risk_status,
+            "promotion_points": j.promotion_points,
+            "headcount": j.headcount, "views": j.views,
+            "pinned_until": j.pinned_until.strftime("%Y-%m-%d %H:%M") if j.pinned_until else "",
+            "created_at": j.created_at,
+            "main_path_type": j.main_path_type or (p.path_type if p else None),
+            "main_path_id": p.id if p else None,
+            "has_main_record": bool(p),
+        })
+    return {"code": 0, "is_verified": is_verified, "data": data}
 
 
 @router.get("/received-count")
@@ -549,9 +578,12 @@ async def submit_responsibility_chain(job_id: int, req: ChainSubmitReq,
         raise HTTPException(status_code=400, detail=f"单据最多 {MAX_FILES} 份合同文件")
     if not req.contract_files:
         raise HTTPException(status_code=400, detail="代发路径必须上传红章合同文件")
-    if not req.nodes:
-        raise HTTPException(status_code=400, detail="责任链节点不能为空")
-    for n in req.nodes:
+    # 节点可由后端按路径自动补全（前端无需知道 user_id）
+    nodes = req.nodes or [
+        {"level": 0, "role": path.path_type, "user_id": path.publisher_user_id},
+        {"level": 1, "role": "employer", "user_id": job.merchant_id},
+    ]
+    for n in nodes:
         lv = n.get("level")
         if not isinstance(lv, int) or lv < 0 or lv > 999:
             raise HTTPException(status_code=400, detail="节点层级 level 必须在 0~999 之间")
@@ -579,11 +611,11 @@ async def submit_responsibility_chain(job_id: int, req: ChainSubmitReq,
                 detail="合同文件哈希与声明不一致（文件可能已被替换）")
         verified_files.append({**f, "sha256": actual})
 
-    chain_hash = compute_chain_hash(job.id, path.path_type, req.nodes, verified_files)
+    chain_hash = compute_chain_hash(job.id, path.path_type, nodes, verified_files)
     chain = ResponsibilityChain(
         job_id=job.id, publish_path_id=path.id, city_id=job.city_id,
         chain_level=max((n.get("level", 0) for n in req.nodes), default=0),
-        nodes=req.nodes, contract_files=verified_files,
+        nodes=nodes, contract_files=verified_files,
         chain_hash=chain_hash, status="pending_review",
     )
     db.add(chain)

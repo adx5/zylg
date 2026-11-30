@@ -13,6 +13,8 @@
       <div class="tab" :class="{ active: currentTab === 'cert' }" @click="switchTab('cert')">技能证书</div>
       <div class="tab" :class="{ active: currentTab === 'verify' }" @click="switchTab('verify')">实名复核</div>
       <div class="tab" :class="{ active: currentTab === 'content' }" @click="switchTab('content')">内容审核</div>
+      <div class="tab" :class="{ active: currentTab === 'paths' }" @click="switchTab('paths')">发岗档案</div>
+      <div class="tab" :class="{ active: currentTab === 'invite' }" @click="switchTab('invite')">邀请码</div>
     </div>
 
     <div class="list-content">
@@ -67,6 +69,61 @@
           </div>
         </div>
         <div v-if="!contentList.length" class="empty">暂无被拦截的内容</div>
+      </template>
+
+      <!-- 发岗档案（三轨制：指定主档案） -->
+      <template v-else-if="currentTab === 'paths'">
+        <div class="card" v-for="p in pathsList" :key="p.id">
+          <div class="header-row">
+            <h3>{{ p.job_title }}</h3>
+            <span class="status" :class="p.is_main_record ? 'pass' : 'pending'">
+              {{ p.is_main_record ? '主档案' : '副档案' }}
+            </span>
+          </div>
+          <div class="info-row"><span>路径:</span> {{ pathLabel(p.path_type) }}</div>
+          <div class="info-row"><span>状态:</span> {{ p.status }}</div>
+          <div class="op-row" v-if="!p.is_main_record">
+            <button class="btn-pass" @click="setMain(p)">指定为主档案</button>
+          </div>
+        </div>
+        <div v-if="!pathsList.length" class="empty">暂无待处理的发岗档案</div>
+      </template>
+
+      <!-- 邀请码：渠道统计 + 禁用/延期 -->
+      <template v-else-if="currentTab === 'invite'">
+        <div class="stat-block">
+          <table class="stat-table">
+            <thead>
+              <tr><th>渠道</th><th>生成</th><th>核销</th><th>核销率</th><th>平均核销天数</th></tr>
+            </thead>
+            <tbody>
+              <tr v-for="s in inviteStats" :key="s.channel">
+                <td>{{ s.channel }}</td>
+                <td>{{ s.generated }}</td>
+                <td>{{ s.used }}</td>
+                <td>{{ s.activation_rate }}%</td>
+                <td>{{ s.avg_use_days === null ? '—' : s.avg_use_days }}</td>
+              </tr>
+              <tr v-if="!inviteStats.length"><td colspan="5">暂无数据</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="card" v-for="c in inviteList" :key="c.id">
+          <div class="header-row">
+            <h3>{{ c.code }}</h3>
+            <span class="status" :class="c.status === 'active' ? 'pass' : 'danger'">
+              {{ c.status === 'active' ? '可用' : '已禁用' }}
+            </span>
+          </div>
+          <div class="info-row"><span>渠道:</span> {{ c.channel }} · <span>配额:</span> {{ c.used_count }}/{{ c.quota }}</div>
+          <div class="info-row"><span>到期:</span> {{ c.expires_at || '长期' }}</div>
+          <div class="op-row">
+            <button class="btn-reject" v-if="c.status === 'active'" @click="disableCode(c)">禁用</button>
+            <button class="btn-pass" @click="extendCode(c)">延期 30 天</button>
+          </div>
+        </div>
+        <div v-if="!inviteList.length" class="empty">暂无邀请码</div>
       </template>
 
       <!-- 实名复核 -->
@@ -130,6 +187,9 @@ const allList = ref([])
 const certList = ref([])
 const verifyList = ref([])
 const contentList = ref([])
+const pathsList = ref([])
+const inviteStats = ref([])
+const inviteList = ref([])
 const showModal = ref(false)
 const currentItem = ref({})
 
@@ -168,6 +228,71 @@ function switchTab(tab) {
   if (tab === 'cert') loadCerts()
   else if (tab === 'verify') loadVerifications()
   else if (tab === 'content') loadContentAudits()
+  else if (tab === 'paths') loadPaths()
+  else if (tab === 'invite') loadInvites()
+}
+
+const PATH_LABEL = {
+  enterprise_self: '企业直发',
+  cert_broker: '持证经纪人代发',
+  zero_market: '属地零工市场代发'
+}
+const pathLabel = (v) => PATH_LABEL[v] || v
+
+const loadPaths = async () => {
+  try {
+    const res = await api.get('/admin/publish-paths', { params: { status: 'all' } })
+    pathsList.value = res.data || []
+  } catch (err) {
+    pathsList.value = []
+  }
+}
+
+async function setMain(p) {
+  if (!window.confirm(`确认把【${p.job_title}】的「${pathLabel(p.path_type)}」设为唯一对外主档案？`)) return
+  try {
+    await api.post(`/admin/publish-paths/${p.id}/set-main`)
+    window.$toast('已指定为主档案')
+    loadPaths()
+  } catch (err) {
+    window.$toast(err.response?.data?.detail || '操作失败')
+  }
+}
+
+const loadInvites = async () => {
+  try {
+    const [s, l] = await Promise.all([
+      api.get('/admin/invitation-codes/stats'),
+      api.get('/admin/invitation-codes')
+    ])
+    inviteStats.value = s.data || []
+    inviteList.value = l.data || []
+  } catch (err) {
+    inviteStats.value = []
+    inviteList.value = []
+  }
+}
+
+async function disableCode(c) {
+  const reason = window.prompt('禁用原因：', '渠道暂停')
+  if (reason === null) return
+  try {
+    await api.post(`/admin/invitation-codes/${c.id}/disable`, { reason })
+    window.$toast('已禁用')
+    loadInvites()
+  } catch (err) {
+    window.$toast(err.response?.data?.detail || '操作失败')
+  }
+}
+
+async function extendCode(c) {
+  try {
+    await api.post(`/admin/invitation-codes/${c.id}/extend`, { days: 30, reason: '运营延期' })
+    window.$toast('已延期 30 天')
+    loadInvites()
+  } catch (err) {
+    window.$toast(err.response?.data?.detail || '操作失败')
+  }
 }
 
 const loadContentAudits = async () => {
@@ -265,6 +390,12 @@ onMounted(() => { loadCompanies() })
 </script>
 
 <style scoped>
+.tabs { overflow-x: auto; white-space: nowrap; }
+.tab { display: inline-block; }
+.stat-block { padding: 0 16px; }
+.stat-table { width: 100%; border-collapse: collapse; background: #fff; border-radius: 10px; overflow: hidden; font-size: 13px; }
+.stat-table th, .stat-table td { padding: 10px 8px; text-align: center; border-bottom: 1px solid #f3f4f6; }
+.stat-table th { background: #f8fafc; color: #64748b; font-weight: 700; }
 .op-row { display: flex; gap: 10px; margin-top: 12px; }
 .op-row .btn-reject, .op-row .btn-pass { flex: 1; }
 .cert-img { width: 100%; max-height: 220px; object-fit: contain; margin-top: 12px; border-radius: 8px; background: #f5f7fa; }

@@ -118,6 +118,19 @@
         </div>
         <textarea v-model="form.description" placeholder="岗位介绍..." rows="3" class="textarea-box"></textarea>
 
+        <!-- 发岗路径（三轨制） -->
+        <div class="section-title">发岗路径</div>
+        <div class="path-row">
+          <label v-for="opt in pathOptions" :key="opt.value"
+                 :class="['path-item', { active: form.path_type === opt.value }]">
+            <input type="radio" :value="opt.value" v-model="form.path_type" />
+            <span>{{ opt.label }}</span>
+          </label>
+        </div>
+        <p v-if="form.path_type !== 'enterprise_self'" class="path-hint">
+          ⚠️ 代发路径需上传红章合同链后才能上架，发布后将进入草稿箱，待平台指定主档案。
+        </p>
+
         <!-- 推广奖励（按单从企业推广余额扣减） -->
         <div class="section-title">推广奖励</div>
         <div class="promo-row">
@@ -207,8 +220,15 @@ const form = reactive({
   province: '', city: '', district: '', location_text: '', job_type: 'long_term', filter_tag: '', tags: [],
   age_range: '18-45岁', gender: '男女不限', special_req: '', description: '',
   cost_free: false, cost_medical: false, cost_medical_note: '', cost_uniform: false, cost_uniform_note: '',
-  promotion_points: 20
+  promotion_points: 20,
+  path_type: 'enterprise_self'
 })
+
+const pathOptions = [
+  { value: 'enterprise_self', label: '企业直发' },
+  { value: 'cert_broker', label: '持证经纪人代发' },
+  { value: 'zero_market', label: '属地零工市场代发' }
+]
 
 const provinceData = [
   { name: '河南省', cities: [{ name: '郑州市', districts: ['中原区', '二七区', '金水区', '惠济区', '管城区', '郑东新区', '高新区', '经开区', '航空港区'] }] },
@@ -335,7 +355,8 @@ const submit = async () => {
     job_type: form.job_type, filter_tag: form.filter_tag, tags: form.tags.join(','),
     description: `${form.description}\n【费用说明】${previewCost.value}`,
     requirement: `年龄：${form.age_range}，性别：${form.gender}。特殊要求：${form.special_req}`,
-    promotion_points: Number(form.promotion_points) || 0
+    promotion_points: Number(form.promotion_points) || 0,
+    path_type: form.path_type
   }
   try {
     const res = await api.post('/jobs/create', payload)
@@ -356,6 +377,15 @@ onMounted(() => {})
 </script>
 
 <style scoped>
+.path-row { display: flex; flex-wrap: wrap; gap: 10px; margin: 10px 0 8px; }
+.path-item {
+  display: flex; align-items: center; gap: 6px;
+  padding: 9px 14px; border: 1px solid #e5e7eb; border-radius: 10px;
+  font-size: 14px; color: #374151; cursor: pointer; background: #fff;
+}
+.path-item.active { border-color: #ff6b00; background: #fff7ed; color: #ea580c; font-weight: 700; }
+.path-item input { display: none; }
+.path-hint { font-size: 12px; color: #b45309; background: #fffbeb; border-radius: 8px; padding: 9px 12px; line-height: 1.6; margin-bottom: 16px; }
 .promo-row { display: flex; align-items: center; gap: 10px; margin: 10px 0 6px; }
 .promo-label { font-size: 15px; color: #333; font-weight: 600; }
 .promo-input {

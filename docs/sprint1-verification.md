@@ -1,8 +1,8 @@
 # Sprint 1（第 1–3 步）验收报告
 
-执行时间：2026-12-01 00:29:46
+执行时间：2026-12-01 02:29:40
 
-**结果：14/14 通过**
+**结果：15/15 通过**
 
 | # | 检查项 | 预期 | 实际 | 结果 | 备注 |
 |---:|---|---|---|---|---|
@@ -14,9 +14,10 @@
 | 6 | 无合同链退回草稿 | 200/CHAIN_MISSING | 200/CHAIN_MISSING | ✅ |  |
 | 7 | 提交责任链 | 200/pending_review | 200/pending_review | ✅ |  |
 | 8 | 伪造哈希被拒 | 400 | 400 | ✅ | 合同文件哈希与声明不一致（文件可能已被替换） |
-| 9 | 同路径重复提交被拒 | 409 | 409 | ✅ |  |
-| 10 | 链有效可上架 | 200/active | 200/active | ✅ | 岗位已成功上架 |
-| 11 | 文件被替换→哈希不一致 | 200/CHAIN_HASH_MISMATCH | 200/CHAIN_HASH_MISMATCH | ✅ |  |
-| 12 | 岗位已退回草稿 | draft | draft | ✅ |  |
-| 13 | 责任链标记 invalid | invalid | invalid | ✅ |  |
-| 14 | GET 校验返回 hash_valid=false | False | False | ✅ |  |
+| 9 | nodes 留空后端自动补全 | 200/pending_review | 200/pending_review | ✅ |  |
+| 10 | 同路径重复提交被拒 | 409 | 409 | ✅ |  |
+| 11 | 链有效可上架 | 200/active | 200/active | ✅ | 岗位已成功上架 |
+| 12 | 文件被替换→哈希不一致 | 200/CHAIN_HASH_MISMATCH | 200/CHAIN_HASH_MISMATCH | ✅ |  |
+| 13 | 岗位已退回草稿 | draft | draft | ✅ |  |
+| 14 | 责任链标记 invalid | invalid | invalid | ✅ |  |
+| 15 | GET 校验返回 hash_valid=false | False | False | ✅ |  |
