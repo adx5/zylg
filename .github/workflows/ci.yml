@@ -52,7 +52,24 @@ jobs:
 
       - name: Seed test accounts
         working-directory: scripts
-        run: python seed_admin.py
+        run: |
+          python seed_admin.py
+          python seed_ci_accounts.py
+
+      - name: Environment self-check
+        working-directory: scripts
+        run: |
+          python - <<'PY'
+          import os, psycopg
+          raw = os.environ["DATABASE_URL"].replace("postgresql+psycopg://", "postgresql://")
+          with psycopg.connect(raw, connect_timeout=25) as c, c.cursor() as cur:
+              cur.execute("select count(*) from information_schema.tables where table_schema='public'")
+              print("tables:", cur.fetchone()[0])
+              cur.execute("select count(*) from users")
+              print("users:", cur.fetchone()[0])
+              cur.execute("select count(*) from cooperation_entities where status='active'")
+              print("active entities:", cur.fetchone()[0])
+          PY
 
       - name: Boot API
         working-directory: backend

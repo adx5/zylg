@@ -204,9 +204,9 @@ async def login(req: LoginReq, db: AsyncSession = Depends(get_db)):
                     detail=f"该邀请码仅限注册「{inv.role_hint}」身份，请更换邀请码或身份",
                 )
             inv.used_count = (inv.used_count or 0) + 1
-        if not inv.first_used_at:
-            inv.first_used_at = now
-        inv.last_used_at = now
+            if not inv.first_used_at:
+                inv.first_used_at = now
+            inv.last_used_at = now
         # 🚨 管理端角色禁止自助注册，必须由平台开通（否则任何人都能注册成 hq_ops）
         if target_role_clean not in SELF_REGISTER_ROLES:
             raise HTTPException(
