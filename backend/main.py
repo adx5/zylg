@@ -7,7 +7,7 @@ from database import init_models
 import os
 import ipaddress
 
-from routers import auth, jobs, user, ads, upload, merchant, admin, audit, notifications, meta, services, tasks
+from routers import auth, jobs, user, ads, upload, merchant, admin, audit, notifications, meta, services, tasks, h5
 
 
 @asynccontextmanager
@@ -107,6 +107,8 @@ app.include_router(notifications.router)
 app.include_router(meta.router)
 app.include_router(services.router)
 app.include_router(tasks.router)
+# H5 独立工程专用命名空间（Sprint 2 启用）
+app.include_router(h5.router)
 app.include_router(auth.router)
 app.include_router(jobs.router)
 app.include_router(user.router)

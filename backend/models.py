@@ -368,6 +368,8 @@ class InvitationCode(Base):
     role_hint = Column(String(20), nullable=True)        # 限定可注册角色（可空=不限）
     quota = Column(Integer, default=1)
     used_count = Column(Integer, default=0)
+    first_used_at = Column(DateTime, nullable=True)
+    last_used_at = Column(DateTime, nullable=True)
     status = Column(String(20), default="active", index=True)  # active / disabled
     expires_at = Column(DateTime, nullable=True)
     created_by = Column(Integer, nullable=True)

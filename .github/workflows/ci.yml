@@ -60,12 +60,34 @@ jobs:
       - name: Sprint 0 acceptance
         run: python scripts/sprint0-verify.py
 
-      - name: Upload report
+      - name: Sprint 1 acceptance (三轨制/责任链/防篡改)
+        run: python scripts/sprint1-verify.py
+
+      - name: Chain hash unit tests
+        run: python scripts/test-chain-hash.py
+
+      - name: 2FA acceptance (ENFORCE_OTP=true 实例)
+        run: |
+          cd backend
+          ENFORCE_OTP=true nohup python -m uvicorn main:app --host 127.0.0.1 --port 8890 > /tmp/api-otp.log 2>&1 &
+          for i in $(seq 1 40); do curl -sf http://127.0.0.1:8890/health && break || sleep 2; done
+          cd .. && python scripts/sprint1-2fa-verify.py
+
+      - name: Invite code acceptance (ALLOW_AUTO_REGISTER=false 实例)
+        run: |
+          cd backend
+          ALLOW_AUTO_REGISTER=false nohup python -m uvicorn main:app --host 127.0.0.1 --port 8891 > /tmp/api-invite.log 2>&1 &
+          for i in $(seq 1 40); do curl -sf http://127.0.0.1:8891/health && break || sleep 2; done
+          cd .. && python scripts/sprint1-invite-verify.py
+
+      - name: Upload reports
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: sprint0-report
-          path: docs/sprint0-verification.md
+          name: sprint-reports
+          path: |
+            docs/sprint0-verification.md
+            docs/sprint1-verification.md
 
       - name: API log on failure
         if: failure()

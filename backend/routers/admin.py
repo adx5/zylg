@@ -199,6 +199,93 @@ class InvitationCreateReq(BaseModel):
     days: int = 30
 
 
+class InvitationActionReq(BaseModel):
+    days: int = 7
+    reason: str = ""
+
+
+@router.get("/invitation-codes/stats")
+async def invitation_code_stats(db: AsyncSession = Depends(get_db),
+                                current_user: User = Depends(admin_required)):
+    """地推渠道统计：生成数 / 核销数 / 核销率 / 平均核销天数（按 channel 聚合）"""
+    if current_user.role not in ("hq_admin", "hq_ops", "city_ops"):
+        raise HTTPException(status_code=403, detail="无权限查看渠道统计")
+
+    query = select(InvitationCode)
+    if current_user.role == "city_ops":
+        query = query.where(InvitationCode.city_id == current_user.city_id)
+    rows = (await db.execute(query)).scalars().all()
+
+    agg: dict[str, dict] = {}
+    for r in rows:
+        ch = r.channel or "invite"
+        item = agg.setdefault(ch, {
+            "channel": ch, "generated": 0, "used": 0, "quota": 0, "use_days": [],
+        })
+        item["generated"] += 1
+        item["used"] += r.used_count or 0
+        item["quota"] += r.quota or 0
+        if r.first_used_at and r.created_at:
+            item["use_days"].append((r.first_used_at - r.created_at).total_seconds() / 86400)
+
+    data = []
+    for ch, item in sorted(agg.items(), key=lambda kv: -kv[1]["used"]):
+        days = item.pop("use_days")
+        quota = item["quota"] or 0
+        data.append({
+            **item,
+            "activation_rate": round((item["used"] / quota * 100) if quota else 0, 1),
+            "avg_use_days": round(sum(days) / len(days), 1) if days else None,
+        })
+
+    return {"code": 0, "data": data}
+
+
+@router.post("/invitation-codes/{code_id}/disable")
+async def disable_invitation_code(code_id: int, req: InvitationActionReq | None = None,
+                                  db: AsyncSession = Depends(get_db),
+                                  current_user: User = Depends(admin_required)):
+    if current_user.role not in ("hq_admin", "hq_ops", "city_ops"):
+        raise HTTPException(status_code=403, detail="无权限禁用邀请码")
+    row = await db.get(InvitationCode, code_id)
+    if not row:
+        raise HTTPException(status_code=404, detail="邀请码不存在")
+    if current_user.role == "city_ops" and row.city_id != current_user.city_id:
+        raise HTTPException(status_code=403, detail="越权拦截：仅能操作本城邀请码")
+
+    row.status = "disabled"
+    db.add(AuditLog(operator_id=current_user.id, city_id=row.city_id,
+                    action="禁用邀请码", target_type="invitation_code", target_id=row.id,
+                    detail=(req.reason if req else "") or ""))
+    await db.commit()
+    return {"code": 0, "message": "已禁用"}
+
+
+@router.post("/invitation-codes/{code_id}/extend")
+async def extend_invitation_code(code_id: int, req: InvitationActionReq,
+                                 db: AsyncSession = Depends(get_db),
+                                 current_user: User = Depends(admin_required)):
+    if current_user.role not in ("hq_admin", "hq_ops", "city_ops"):
+        raise HTTPException(status_code=403, detail="无权限延期邀请码")
+    row = await db.get(InvitationCode, code_id)
+    if not row:
+        raise HTTPException(status_code=404, detail="邀请码不存在")
+    if current_user.role == "city_ops" and row.city_id != current_user.city_id:
+        raise HTTPException(status_code=403, detail="越权拦截：仅能操作本城邀请码")
+
+    days = max(1, min(int(req.days or 7), 90))
+    base = row.expires_at if row.expires_at and row.expires_at > datetime.utcnow() else datetime.utcnow()
+    row.expires_at = base + timedelta(days=days)
+    if row.status == "disabled":
+        row.status = "active"
+    db.add(AuditLog(operator_id=current_user.id, city_id=row.city_id,
+                    action="延期邀请码", target_type="invitation_code", target_id=row.id,
+                    detail=f"+{days} 天；{req.reason}"))
+    await db.commit()
+    return {"code": 0, "message": "已延期", "data": {
+        "expires_at": row.expires_at.strftime("%Y-%m-%d")}}
+
+
 @router.post("/publish-paths/{path_id}/set-main")
 async def set_main_publish_path(path_id: int, db: AsyncSession = Depends(get_db),
                                 current_user: User = Depends(admin_required)):
