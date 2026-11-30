@@ -87,5 +87,6 @@ Desktop.ini
 # Linux
 *~
 .directory
-scripts/
+# 盘点/临时分析脚本（不进仓库）；scripts/ 下的验收脚本必须入库供 CI 使用
+backend/tmp_*.py
 零工App_运维手册.md
